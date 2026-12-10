@@ -36,3 +36,6 @@ Developer-only, explicit consent for each request. Set AIRCRAFT_YOUTUBE_KEY for 
 
 ## Dynamic crop & batch export
 Optional dynamic crop interpolates positions from up to 30 sampled face detections in a clip; falls back to static/center crop if none. It does not identify faces, reliably track individual speakers, or guarantee framing. Batch export renders up to three ranked candidates sequentially, using subtitles, aspect ratio, template and audio settings (not manual caption/B-roll). Preview is approximate.
+
+## Local Intelligence (no cloud API keys)
+The studio includes local transcript review (extractive keywords, hook candidates and estimated pace), OpenCV scene-change analysis and PNG B-roll graphic presets. It uses no external inference requests, and does not claim generative AI or validated virality prediction. OpenCV and NumPy are already in requirements-ai.txt. Cloud integrations remain optional and inactive without their credentials. Gemini API terms exclude applications likely to be accessed by under-18s; Groq and OpenRouter account/service eligibility is 18+. Do not bypass provider age or usage limits. No adapters for these providers are enabled or added to this school beta.

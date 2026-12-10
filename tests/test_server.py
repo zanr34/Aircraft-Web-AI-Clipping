@@ -14,6 +14,18 @@ import server
 import accounts
 import jobs
 import integrations
+import local_engine
+
+
+class LocalEngineTests(unittest.TestCase):
+    def test_review(self):
+        result=local_engine.review([{'start':0,'end':3,'text':'Tips editing video. Editing cepat.'}],0,3)
+        self.assertIn('editing',result['keywords'])
+        self.assertTrue(result['hooks'])
+    def test_graphic(self):
+        if __import__('importlib.util').util.find_spec('cv2') is None:self.skipTest('OpenCV unavailable')
+        self.assertTrue(local_engine.graphic('AirCraft test','emerald').startswith(b'\x89PNG'))
+        with self.assertRaises(ValueError):local_engine.graphic('','emerald')
 
 
 class ProviderTests(unittest.TestCase):

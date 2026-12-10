@@ -7,6 +7,7 @@ from http.cookies import SimpleCookie
 import accounts
 import jobs
 import integrations
+import local_engine
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
 DATA.mkdir(parents=True,exist_ok=True)
@@ -432,10 +433,26 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image','/api/local/review','/api/local/scenes','/api/local/graphic'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            if path.startswith('/api/local/'):
+                p=media(req.get('id'),owner)
+                start,end=validate_range(p,req)
+                if path.endswith('/review'):
+                    return self.send_json(200,local_engine.review(validated_segments(req.get('segments',[])),start,end))
+                if path.endswith('/scenes'):
+                    return self.send_json(200,{'scenes':local_engine.scene_changes(p,start,end,run,INPUT_FLAGS)})
+                if HOSTED and (shutil.disk_usage(DATA).free<512*1024**2 or len(list(DATA.iterdir()))>=30):raise ValueError('Penyimpanan sementara penuh.')
+                data=local_engine.graphic(req.get('title'),req.get('theme','emerald'))
+                iid,folder=new_folder(owner,'image')
+                try:
+                    (folder/'source').write_bytes(data)
+                    (folder/'generated').touch()
+                except Exception:
+                    shutil.rmtree(folder,ignore_errors=True);raise
+                return self.send_json(200,{'id':iid,'url':'/api/generated/'+iid})
             if path.startswith('/api/integrations/'):
                 if self.role!='developer':return self.send_json(403,{'error':'Integrasi hanya untuk developer.'})
                 if req.get('consent') is not True:raise ValueError('Persetujuan pengiriman ke penyedia eksternal diperlukan.')

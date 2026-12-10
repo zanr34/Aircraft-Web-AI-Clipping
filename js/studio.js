@@ -6,7 +6,7 @@ const fmt=t=>{t=Math.max(0,Math.floor(Number(t)||0));return String(Math.floor(t/
 const status=t=>{$('status').textContent=t;$('projectState').textContent=t;};
 const api=async(path,data,raw=false)=>{const r=await fetch('/api/'+path,{method:'POST',headers:raw?{'Content-Type':'application/octet-stream'}:{'Content-Type':'application/json'},body:raw?data:JSON.stringify(data)});let j;try{j=await r.json()}catch{throw Error(`Server tidak memberikan respons yang valid (${r.status}).`)}if(!r.ok)throw Error(j.error||`Gagal (${r.status})`);return j;};
 async function task(fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){status('Gagal: '+e.message)}finally{busy=false;controls();}}
-function controls(){for(const x of ['analyze','transcribe','export'])$(x).disabled=!id||busy||!config;$('transcribe').disabled=!id||busy||!config?.whisper;$('export').disabled=!id||busy||!config||!(end>start)||end-start>config.max_export+.001;for(const x of ['seek','markIn','markOut','playRange'])$(x).disabled=!Number.isFinite(v.duration)||busy;$('openExport').disabled=!id||busy;$('file').disabled=busy||!config;$('broll').disabled=busy||!config||!id;$('srt').disabled=busy||!id;$('removeBroll').disabled=busy||!brId;$('resetProject').disabled=busy||!config;$('reframe').disabled=busy||!id||!config?.vision;$('dynamicCrop').disabled=busy||!config?.vision;$('batchExport').disabled=busy||!id||!clips.length||!config;$('trimSilence').disabled=busy||!id||!config;}
+function controls(){for(const x of ['analyze','transcribe','export'])$(x).disabled=!id||busy||!config;$('transcribe').disabled=!id||busy||!config?.whisper;$('export').disabled=!id||busy||!config||!(end>start)||end-start>config.max_export+.001;for(const x of ['seek','markIn','markOut','playRange'])$(x).disabled=!Number.isFinite(v.duration)||busy;$('openExport').disabled=!id||busy;$('file').disabled=busy||!config;$('broll').disabled=busy||!config||!id;$('srt').disabled=busy||!id;$('removeBroll').disabled=busy||!brId;$('resetProject').disabled=busy||!config;$('reframe').disabled=busy||!id||!config?.vision;$('dynamicCrop').disabled=busy||!config?.vision;$('batchExport').disabled=busy||!id||!clips.length||!config;$('localReview').disabled=busy||!id||!config;$('localScenes').disabled=busy||!id||!config?.vision;$('localGraphic').disabled=busy||!id||!config?.vision;$('trimSilence').disabled=busy||!id||!config;}
 function bar(el,a,b){const d=v.duration||0;el.style.left=(d?100*a/d:0)+'%';el.style.width=(d?100*Math.max(0,b-a)/d:0)+'%';}
 function update(){
 const d=v.duration||0;seek.value=v.currentTime||0;$('clock').textContent=fmt(v.currentTime)+' / '+fmt(d);$('range').textContent=fmt(start)+' — '+fmt(end);bar($('clipbar'),start,end);bar($('audiobar'),start,end);
@@ -139,4 +139,25 @@ $('batchExport').onclick=()=>task(async()=>{
     }catch(e){entry.textContent='Klip '+(i+1)+': '+e.message;}
   }
   status('Batch selesai. Periksa hasil setiap klip.');
+});
+
+$('localReview').onclick=()=>task(async()=>{
+  const r=await api('local/review',{id,start,end,segments});
+  const out=$('localResult');out.replaceChildren();
+  for(const line of [r.method,'Kata kunci: '+(r.keywords.join(', ')||'—'),'Perkiraan tempo: '+r.words_per_minute_estimate+' kata/menit',...r.hooks.map(h=>'Kandidat hook: '+h),...r.tips]){
+    const p=document.createElement('p');p.textContent=line;out.append(p);
+  }
+  status('Review lokal selesai.');
+});
+$('localScenes').onclick=()=>task(async()=>{
+  const r=await api('local/scenes',{id,start,end});
+  const out=$('localResult');out.replaceChildren();
+  const p=document.createElement('p');p.textContent=r.scenes.length+' perubahan adegan terdeteksi. Klik untuk melihat frame.';out.append(p);
+  for(const scene of r.scenes){const b=document.createElement('button');b.className='clip';b.textContent='Adegan · '+fmt(scene.time);b.onclick=()=>{v.currentTime=scene.time;};out.append(b)}
+  status('Analisis adegan lokal selesai.');
+});
+$('localGraphic').onclick=()=>task(async()=>{
+  const r=await api('local/graphic',{id,start,end,title:$('graphicTitle').value.trim(),theme:$('graphicTheme').value});
+  if(brUrl?.startsWith('blob:'))URL.revokeObjectURL(brUrl);
+  brId=r.id;brUrl=r.url;$('brollPreview').src=r.url;$('brollName').textContent='Grafik B-roll lokal';update();status('Grafik preset dibuat; tinjau sebelum ekspor.');
 });
