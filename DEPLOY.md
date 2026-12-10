@@ -15,3 +15,6 @@ Akun penguji undangan dapat dibuat/dicabut dari panel developer (maksimum 20 aku
 
 ## Local LLM optional
 Ollama and 9Router are separate runtime services, not installed by this Dockerfile. Keep both private, disable cloud features/fallback, and configure only self-hosted Ollama. Use direct Ollama mode first. See README and .env.example; no cloud inference is necessary. A host running only this Dockerfile continues to work without LLM. Provision and test separate resources before enabling it; do not expose private model services publicly.
+
+## Workstation package
+For a local developer test, use compose.yaml and start-local-ai.bat (README). This is a loopback-only stack, not a public hosting configuration. Direct Ollama is included; the 9Router adapter is optional and its runtime is not bundled. Public hosting requires separate reviewed infrastructure and valid account access.

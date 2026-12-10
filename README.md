@@ -59,3 +59,23 @@ Open the Studio, upload a video or import a transcript, and try AI review. No AP
 Optional 9Router mode is exclusively for a dedicated, self-managed instance connected to local Ollama. See https://github.com/decolua/9router for upstream installation instructions. Do not configure restricted third-party providers, cloud credentials, cloud sync, account rotation or cloud fallback. Keep the gateway, its dashboard and Ollama inaccessible from the public internet, with network egress restricted during inference. Select the local Ollama route in the installed router version; the supported explicit IDs are ollama/qwen2.5:3b or ollama-local/qwen2.5:3b (use the ID shown by your local instance). Set AIRCRAFT_LLM_MODE=9router, AIRCRAFT_ROUTER_LOCAL_ONLY=1 after verifying that setup, AIRCRAFT_ROUTER_MODEL to that exact route, and AIRCRAFT_ROUTER_KEY to the gateway's own private token. The marker is an operator assertion, not a verification of downstream routing. The adapter rejects public URLs, redirects, arbitrary model IDs and proxies; it does not call cloud APIs when local inference fails. Use direct Ollama if the local-only gateway configuration cannot be verified.
 
 Only the developer can use the LLM beta, capped at 20 requests per day in SQLite. No media is sent to the LLM: it receives the selected transcript/caption only. Outputs are qualitative suggestions, not a viral prediction. Inference failure leaves existing extractive review usable. GitHub regression tests use mocked responses; a live inference test is still required. On hosting, loopback points to the hosting process, not your laptop. The private service names in the example are for a separately configured private container network, not an automatically deployed service.
+
+
+## Quick start: local Docker stack (recommended)
+Install Docker Desktop / Docker Engine with Compose on your workstation. Extract or clone the repository. Windows: double-click `start-local-ai.bat` after starting Docker. The script downloads the selected model, builds AirCraft and opens the Studio.
+
+Manual equivalent (from repository root):
+```sh
+docker compose stop aircraft ollama
+docker compose --profile setup run --rm --no-deps model-setup
+docker compose up -d --build --wait --wait-timeout 180
+```
+Open http://127.0.0.1:8765/studio.html. Upload a video, transcribe or import SRT, then select AI review in the Local LLM panel. The first Whisper use may download its model. For a smaller LLM set AIRCRAFT_LLM_MODEL=qwen2.5:1.5b in your shell or private .env; default is 3B. Allow adequate disk space, and as a rough starting point prefer 8 GB system RAM or more for the 3B stack (actual needs depend on video and concurrency). No cloud inference API key is required.
+
+```sh
+docker compose logs -f aircraft ollama
+docker compose down
+```
+Named volumes retain workspace, downloaded models and SQLite. Do not use `down -v` unless you intend to delete these data. The official Ollama image is used, configurable with AIRCRAFT_OLLAMA_IMAGE; default tag latest is not immutable. Pin a tested tag/digest for reproducible deployment. Ollama cloud features are disabled; the inference runtime is connected only to an internal Docker network, and has no published port. Only the model setup job uses an internet-enabled network to download local model files. AirCraft has egress for model downloads; the local stack passes no cloud API secrets. It binds the Studio to loopback and is NOT a public service. Do not expose or forward port 8765.
+
+The default uses direct Ollama to reduce moving parts. The 9Router adapter remains optional; installing and configuring a private, local-only router is separate and is not performed by this Compose stack. This project does not use FreeLLMAPI or aggregate third-party free quotas.

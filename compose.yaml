@@ -1,0 +1,89 @@
+# Developer-only workstation stack. Never change the host port binding to 0.0.0.0.
+name: aircraft-local
+services:
+  aircraft:
+    build: .
+    image: aircraft-beta
+    environment:
+      AIRCRAFT_HOSTED: "0"
+      AIRCRAFT_CONTAINER_LOCAL: "1"
+      AIRCRAFT_MODEL: "${AIRCRAFT_WHISPER_MODEL:-tiny}"
+      AIRCRAFT_LLM_MODE: ollama
+      AIRCRAFT_LLM_BASE_URL: http://ollama:11434/v1
+      AIRCRAFT_LLM_MODEL: "${AIRCRAFT_LLM_MODEL:-qwen2.5:3b}"
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - workspace:/app/workspace_data
+      - whisper_models:/app/model_cache
+    networks:
+      - default
+      - inference
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3).read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+  ollama:
+    image: "${AIRCRAFT_OLLAMA_IMAGE:-ollama/ollama:latest}"
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: "4096"
+      OLLAMA_KEEP_ALIVE: "2m"
+      AIRCRAFT_LLM_MODEL: "${AIRCRAFT_LLM_MODEL:-qwen2.5:3b}"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - inference
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show \"${AIRCRAFT_LLM_MODEL}\" >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+    restart: unless-stopped
+  model-setup:
+    image: "${AIRCRAFT_OLLAMA_IMAGE:-ollama/ollama:latest}"
+    profiles: ["setup"]
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+      OLLAMA_NO_CLOUD: "1"
+      AIRCRAFT_LLM_MODEL: "${AIRCRAFT_LLM_MODEL:-qwen2.5:3b}"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - default
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        case "${AIRCRAFT_LLM_MODEL}" in
+          qwen2.5:1.5b|qwen2.5:3b|qwen2.5:7b) ;;
+          *) echo "Unsupported local model"; exit 2 ;;
+        esac
+        ollama serve &
+        pid=$$!
+        trap 'kill "$$pid" 2>/dev/null || true' EXIT
+        attempts=0
+        until ollama list >/dev/null 2>&1; do
+          attempts=$$((attempts+1))
+          if [ "$$attempts" -ge 60 ]; then echo "Ollama startup timeout"; exit 1; fi
+          sleep 2
+        done
+        if ! ollama show "${AIRCRAFT_LLM_MODEL}" >/dev/null 2>&1; then
+          ollama pull "${AIRCRAFT_LLM_MODEL}"
+        fi
+        ollama show "${AIRCRAFT_LLM_MODEL}" >/dev/null
+        echo "Local model ready"
+networks:
+  inference:
+    internal: true
+volumes:
+  workspace:
+  whisper_models:
+  ollama_models:

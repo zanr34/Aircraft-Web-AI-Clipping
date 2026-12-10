@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
 DATA.mkdir(parents=True,exist_ok=True)
 HOSTED=os.getenv('AIRCRAFT_HOSTED')=='1'
+CONTAINER_LOCAL=os.getenv('AIRCRAFT_CONTAINER_LOCAL')=='1'
 PASSWORD=os.getenv('AIRCRAFT_PASSWORD','')
 USERNAME=os.getenv('AIRCRAFT_USERNAME','aircraft')
 ORIGIN=os.getenv('AIRCRAFT_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL','')
@@ -336,7 +337,14 @@ class Handler(SimpleHTTPRequestHandler):
     def do_HEAD(self):
         if HOSTED and not self.authorized():return
         return self.send_error(405)
+    def local_host_ok(self):
+        if not CONTAINER_LOCAL or HOSTED:return True
+        if self.headers.get('Host','').lower() in ('127.0.0.1:8765','localhost:8765'):return True
+        self.close_connection=True
+        self.send_json(403,{'error':'Studio lokal hanya untuk localhost.'})
+        return False
     def do_GET(self):
+        if not self.local_host_ok():return
         path=urlsplit(self.path).path
         if path=='/healthz':
             return self.send_json(200,{'status':'ok'})
@@ -377,6 +385,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/studio.html','/css/style.css','/js/studio.js'):return self.send_error(404)
         super().do_GET()
     def do_POST(self):
+        if not self.local_host_ok():return
         if not self.authorized():return
         self.close_connection=True
         owner=self.session()
@@ -517,7 +526,7 @@ if __name__=='__main__':
     if HOSTED and (len(PASSWORD)<16 or not ORIGIN.startswith('https://')):
         sys.exit('Set AIRCRAFT_PASSWORD (16+ chars) and HTTPS AIRCRAFT_PUBLIC_ORIGIN / RENDER_EXTERNAL_URL.')
     jobs.recover(DATA)
-    host='0.0.0.0' if HOSTED else '127.0.0.1'
+    host='0.0.0.0' if HOSTED or CONTAINER_LOCAL else '127.0.0.1'
     port=int(os.getenv('PORT','10000')) if HOSTED else 8765
     print(f'AirCraft Studio: {host}:{port}',flush=True)
     ThreadingHTTPServer((host,port),Handler).serve_forever()
