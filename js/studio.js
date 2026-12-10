@@ -40,7 +40,7 @@ $('broll').onchange=e=>{const f=e.target.files[0];if(!f)return;task(async()=>{st
 $('removeBroll').onclick=()=>{brId=null;if(brUrl)URL.revokeObjectURL(brUrl);brUrl=null;$('brollPreview').removeAttribute('src');$('brollName').textContent='Belum ada gambar.';$('broll').value='';update();};
 $('brollTime').oninput=$('brollDuration').oninput=update;
 $('autoTemplate').onclick=()=>{const t=clipText();$('template').value=/[!?]|\btips\b/i.test(t)?'bold':t.split(/\s+/).length>55?'clean':'emerald';$('template').onchange();status('Preset dipilih berdasarkan panjang dan gaya teks.');};
-$('export').onclick=()=>task(async()=>{if(!(end>start)||!config||end-start>config.max_export+.001)throw Error('Rentang klip tidak valid atau terlalu panjang.');v.pause();$('exportDialog').close();$('download').hidden=true;status('Rendering MP4 dengan FFmpeg…');const j=await api('export',{id,start,end,ratio:$('ratio').value,quality:$('quality').value,crop_x:cropX,crop_y:cropY,denoise:$('denoise').checked,template:$('template').value,manual:$('captionInput').value,segments,broll:brId,broll_time:Number($('brollTime').value),broll_duration:Number($('brollDuration').value)});$('download').href=j.download;$('download').download='AirCraft-clip.mp4';$('download').hidden=false;status(`MP4 siap: ${j.width} × ${j.height} · ${Math.round(j.duration)} detik.`);});
+$('export').onclick=()=>task(async()=>{if(!(end>start)||!config||end-start>config.max_export+.001)throw Error('Rentang klip tidak valid atau terlalu panjang.');v.pause();$('exportDialog').close();$('download').hidden=true;status('Rendering MP4 dengan FFmpeg…');const queued=await api('jobs/export',{id,start,end,ratio:$('ratio').value,quality:$('quality').value,crop_x:cropX,crop_y:cropY,denoise:$('denoise').checked,template:$('template').value,manual:$('captionInput').value,segments,broll:brId,broll_time:Number($('brollTime').value),broll_duration:Number($('brollDuration').value)});const j=await waitForRender(queued.id);$('download').href=j.download;$('download').download='AirCraft-clip.mp4';$('download').hidden=false;status(`MP4 siap: ${j.width} × ${j.height} · ${Math.round(j.duration)} detik.`);});
 $('reframe').onclick=()=>task(async()=>{status('Mendeteksi posisi wajah dalam klip…');const r=await api('reframe',{id,start,end});applyCrop(r.x,r.y);status(r.samples?`Crop wajah statis dari ${r.samples} sampel. Tinjau hasil ekspor.`:'Wajah tidak terdeteksi; crop tengah digunakan.');});
 $('centerCrop').onclick=()=>applyCrop(.5,.5);
 $('trimSilence').onclick=()=>task(async()=>{status('Menganalisis bagian audio yang hening…');const r=await api('trim-silence',{id,start,end});if(r.changed){start=r.start;end=r.end;clearScore();v.currentTime=start;update();status('Rentang diperpendek pada awal/akhir yang hening. Tinjau sebelum ekspor.');}else status('Tidak ditemukan bagian hening di tepi klip yang bisa dipotong.');});
@@ -72,3 +72,37 @@ $('createTester').onclick=()=>task(async()=>{
   $('testerName').value='';await refreshTesters();status('Akun penguji dibuat.');
 });
 $('hideTesterSecret').onclick=()=>{$('testerSecret').textContent='';};
+
+async function waitForRender(job){
+  for(let i=0;i<1000;i++){
+    const r=await fetch('/api/jobs/'+encodeURIComponent(job),{cache:'no-store'});
+    if(!r.ok)throw Error('Status render tidak dapat dibaca. Sesi mungkin berakhir.');
+    const info=await r.json();
+    if(info.state==='done')return info.result;
+    if(info.state==='failed')throw Error(info.result?.error||'Render gagal.');
+    status(info.state==='running'?'Worker FFmpeg sedang merender…':'Dalam antrean render…');
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  throw Error('Waktu pemantauan habis. Pekerjaan mungkin masih berjalan.');
+}
+$('saveProject').onclick=()=>{
+  if(!id){status('Pilih video sebelum menyimpan proyek.');return;}
+  const project={version:1,sourceName:$('projectName').textContent,start,end,segments,ratio:$('ratio').value,quality:$('quality').value,template:$('template').value,manual:$('captionInput').value,cropX,cropY,denoise:$('denoise').checked,brollTime:Number($('brollTime').value),brollDuration:Number($('brollDuration').value)};
+  const href=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=href;a.download='AirCraft-project.json';a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+  status('Pengaturan proyek disimpan. File video/B-roll tidak disertakan.');
+};
+$('loadProject').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!id||busy){status('Unggah video sumber terlebih dahulu.');return;}
+  try{
+    if(f.size>2*1024*1024)throw Error('File proyek terlalu besar.');
+    const p=JSON.parse(await f.text());
+    if(p.version!==1||p.sourceName!==$('projectName').textContent||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.start<0||p.end<=p.start||p.end>v.duration+.05||!Array.isArray(p.segments)||p.segments.length>5000||!p.segments.every(s=>Number.isFinite(s.start)&&Number.isFinite(s.end)&&s.start>=0&&s.start<s.end&&s.end<=config.max_seconds+1&&typeof s.text==='string'&&s.text.length<=2000))throw Error('Proyek tidak cocok dengan video atau formatnya tidak valid.');
+    if(!['9:16','16:9','1:1'].includes(p.ratio)||!['720','1080'].includes(p.quality)||!['emerald','clean','bold'].includes(p.template))throw Error('Preset proyek tidak valid.');
+    start=p.start;end=p.end;segments=p.segments;clearScore();$('ratio').value=p.ratio;$('ratio').onchange();$('quality').value=p.quality;$('template').value=p.template;$('template').onchange();$('captionInput').value=typeof p.manual==='string'?p.manual.slice(0,2000):'';
+    applyCrop(Math.max(0,Math.min(1,Number(p.cropX)||0)),Math.max(0,Math.min(1,Number(p.cropY)||0)));$('denoise').checked=p.denoise===true;
+    $('brollTime').value=Math.max(0,Math.min(end-start,Number(p.brollTime)||0));$('brollDuration').value=Math.max(.5,Math.min(15,Number(p.brollDuration)||4));
+    v.currentTime=start;renderSegments();status('Proyek dipulihkan. Tambahkan ulang file B-roll bila diperlukan.');
+  }catch(e){status('Gagal membuka proyek: '+e.message);}
+};

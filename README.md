@@ -27,3 +27,6 @@ Tes mencakup validasi subtitle, kepemilikan media, aset, autentikasi, batas orig
 
 ## Fitur beta tambahan
 Paket AI menambahkan OpenCV headless untuk deteksi wajah frontal pada sampel klip dan crop statis, bukan tracking dinamis. Reduksi noise memakai filter FFmpeg; trim hening hanya awal/akhir dan dapat ditinjau sebelum ekspor. Preview crop merupakan perkiraan hasil render. Tidak ada pengenalan identitas wajah. Model Whisper tetap perlu diunduh dan diuji.
+
+## Render queue & project files
+Studio queues exports in SQLite and polls the owner-scoped job endpoint. A single in-process worker uses the existing processing semaphore; max three active jobs per session, ten total. Interrupted jobs are marked failed at startup, not resumed. JSON project settings can be saved and reopened after uploading the same source filename; source media and B-roll are not embedded. Optional AIRCRAFT_DATA_DIR points to a writable persistent mount, but browser media still expires and cookies are invalidated on restart. This is not distributed cloud storage.

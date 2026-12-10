@@ -12,6 +12,20 @@ from urllib.error import HTTPError
 from unittest.mock import patch
 import server
 import accounts
+import jobs
+
+
+class QueueTests(unittest.TestCase):
+    def test_ownership_and_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            job=jobs.enqueue(root,'owner',{'id':'fixture'})
+            self.assertEqual(jobs.get(root,'owner',job)['state'],'queued')
+            self.assertIsNone(jobs.get(root,'other',job))
+            jobs.recover(root)
+            self.assertEqual(jobs.get(root,'owner',job)['state'],'failed')
+            jobs.clear(root,'owner')
+            self.assertIsNone(jobs.get(root,'owner',job))
 
 
 class AccountsTests(unittest.TestCase):

@@ -5,9 +5,10 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qs
 from http.cookies import SimpleCookie
 import accounts
+import jobs
 ROOT=Path(__file__).resolve().parent
-DATA=ROOT/'workspace_data'
-DATA.mkdir(exist_ok=True)
+DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
+DATA.mkdir(parents=True,exist_ok=True)
 HOSTED=os.getenv('AIRCRAFT_HOSTED')=='1'
 PASSWORD=os.getenv('AIRCRAFT_PASSWORD','')
 USERNAME=os.getenv('AIRCRAFT_USERNAME','aircraft')
@@ -174,6 +175,20 @@ def ass_time(t):
     t=max(0,round(t*100));return f'{t//360000}:{t//6000%60:02}:{t//100%60:02}.{t%100:02}'
 def ass_text(t):
     return str(t).replace('\\','／').replace('{','(').replace('}',')').replace('\r','').replace('\n',r'\N')[:2000]
+def validate_export(p,req):
+    req['segments']=validated_segments(req.get('segments',[]))
+    validate_range(p,req)
+    if not isinstance(req.get('manual',''),str) or len(req.get('manual',''))>2000:raise ValueError('Caption maksimum 2000 karakter.')
+    if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('720','1080'):raise ValueError('Pengaturan ekspor tidak valid.')
+    for key in ('start','end','broll_time','broll_duration','crop_x','crop_y'):
+        if key in req and not math.isfinite(float(req[key])):raise ValueError('Waktu atau crop tidak valid.')
+    if any(not 0<=float(req.get(k,.5))<=1 for k in ('crop_x','crop_y')):raise ValueError('Posisi crop tidak valid.')
+
+def queued_export(owner,req):
+    p=media(req.get('id'),owner)
+    validate_export(p,req)
+    return export(p,req,owner)
+
 def export(p,req,owner):
     info=probe(p); d=float(info['format']['duration'])
     st=float(req['start']);en=float(req['end'])
@@ -310,6 +325,12 @@ class Handler(SimpleHTTPRequestHandler):
         if path=='/api/admin/testers':
             if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
             return self.send_json(200,{'testers':accounts.list_testers(DATA)})
+        if path.startswith('/api/jobs/'):
+            owner=self.session()
+            jid=path.rsplit('/',1)[-1]
+            if not owner or not re.fullmatch(r'[a-f0-9]{32}',jid):return self.send_json(404,{'error':'Pekerjaan tidak ditemukan.'})
+            result=jobs.get(DATA,owner,jid)
+            return self.send_json(200,result) if result else self.send_json(404,{'error':'Pekerjaan tidak ditemukan.'})
         if path.startswith('/api/download/'):
             id=path.rsplit('/',1)[-1]
             if not re.fullmatch('[a-f0-9]{32}',id):return self.send_error(404)
@@ -329,6 +350,20 @@ class Handler(SimpleHTTPRequestHandler):
         owner=self.session()
         if not owner:return self.send_json(401,{'error':'Sesi berakhir. Muat ulang Studio.'})
         if self.headers.get('Origin') not in ((ORIGIN,) if HOSTED else (None,'http://127.0.0.1:8765','http://localhost:8765')):return self.send_json(403,{'error':'Origin tidak diizinkan'})
+        if urlsplit(self.path).path=='/api/jobs/export':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=2*1024*1024 or self.headers.get_content_type()!='application/json':raise ValueError('Permintaan render tidak valid.')
+                req=json.loads(self.rfile.read(n))
+                if not isinstance(req,dict):raise ValueError('Permintaan render tidak valid.')
+                # Validate cheap input and ownership now; full probe runs under worker semaphore.
+                media(req.get('id'),owner)
+                if req.get('broll'):media(req['broll'],owner,'image')
+                req['segments']=validated_segments(req.get('segments',[]))
+                jid=jobs.enqueue(DATA,owner,req)
+                jobs.start(DATA,PROCESS,queued_export)
+                return self.send_json(202,{'id':jid,'state':'queued'})
+            except (ValueError,TypeError,KeyError):return self.send_json(400,{'error':'Permintaan render tidak valid atau antrean penuh.'})
         if not PROCESS.acquire(blocking=False):
             self.close_connection=True
             return self.send_json(429,{'error':'Server sedang memproses pekerjaan lain.'})
@@ -378,6 +413,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if path.endswith('/create'):return self.send_json(200,{'username':name,'password':accounts.create(DATA,name)})
                 return self.send_json(200,{'revoked':accounts.revoke(DATA,name)})
             if path=='/api/clear-session':
+                jobs.clear(DATA,owner)
                 deleted=0
                 for folder in DATA.iterdir():
                     try:
@@ -408,6 +444,7 @@ if __name__=='__main__':
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):print('Install FFmpeg dan FFprobe terlebih dahulu.');sys.exit(1)
     if HOSTED and (len(PASSWORD)<16 or not ORIGIN.startswith('https://')):
         sys.exit('Set AIRCRAFT_PASSWORD (16+ chars) and HTTPS AIRCRAFT_PUBLIC_ORIGIN / RENDER_EXTERNAL_URL.')
+    jobs.recover(DATA)
     host='0.0.0.0' if HOSTED else '127.0.0.1'
     port=int(os.getenv('PORT','10000')) if HOSTED else 8765
     print(f'AirCraft Studio: {host}:{port}',flush=True)
