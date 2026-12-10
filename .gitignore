@@ -9,3 +9,8 @@ __pycache__/
 *.mp4
 *.mov
 *.webm
+
+node_modules/
+js/vendor/
+playwright-report/
+test-results/

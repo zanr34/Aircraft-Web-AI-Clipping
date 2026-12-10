@@ -14,3 +14,12 @@
 #adminPanel{grid-template-columns:1fr 1fr 1fr 1fr;align-items:start}#adminPanel input{width:100%;background:#0a131b;color:var(--ink);border:1px solid #3a5157;border-radius:6px;padding:9px}.tester-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}#testerSecret{overflow-wrap:anywhere}@media(max-width:900px){#adminPanel{grid-template-columns:1fr 1fr}}@media(max-width:600px){#adminPanel{grid-template-columns:1fr}}
 
 #integrationsPanel{max-width:1600px;margin:12px auto;padding:16px}#integrationsPanel label{display:block;margin:8px 0}#youtubeUrl{background:#0a131b;color:var(--ink);border:1px solid #3a5157;border-radius:6px;padding:9px;width:min(100%,600px)}#providerResult{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Landing-only scroll typography. Without JS, original headings remain visible. */
+.landing [data-scroll-title]{overflow-wrap:break-word}
+.landing .motion-word-mask{display:inline-block;vertical-align:baseline;overflow:hidden;max-width:100%;padding-block:.12em;margin-block:-.12em}
+.landing .motion-word{display:inline-block;max-width:100%}
+.landing .motion-ready .motion-word{backface-visibility:hidden}
+.landing main>section[id]{scroll-margin-top:84px}
+@media(max-width:600px){.landing main>section[id]{scroll-margin-top:18px}.landing .hero h1{font-size:clamp(36px,9vw,44px)}}
+@media(prefers-reduced-motion:reduce){.landing .motion-word{transform:none!important;opacity:1!important;visibility:visible!important}}

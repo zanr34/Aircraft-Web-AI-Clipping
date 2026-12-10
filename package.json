@@ -1,0 +1,15 @@
+{
+  "name": "aircraft-web-motion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "motion:install": "node scripts/install-motion.cjs",
+    "motion:test": "node tests/landing-motion.cjs"
+  },
+  "dependencies": {
+    "gsap": "3.13.0"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1"
+  }
+}
