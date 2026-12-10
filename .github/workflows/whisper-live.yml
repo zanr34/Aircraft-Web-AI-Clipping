@@ -1,12 +1,19 @@
-name: Live Whisper inference check
+name: Live public release acceptance
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/whisper-live.yml'
 permissions:
   contents: read
 jobs:
-  inference:
+  public-acceptance:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
+    env:
+      AIRCRAFT_PUBLIC_TEST_URL: https://zanr34.github.io/Aircraft-Web-AI-Clipping/
+      AIRCRAFT_WHISPER_TEST_URL: https://zanr34.github.io/Aircraft-Web-AI-Clipping/browser-studio.html
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,11 +21,29 @@ jobs:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - run: npx playwright install --with-deps chromium
+      - name: Verify currently deployed version over HTTPS
+        run: |
+          curl --fail --show-error --silent --location "${AIRCRAFT_PUBLIC_TEST_URL}version.json" | tee /tmp/aircraft-version.json
+          python3 -c "import json; d=json.load(open('/tmp/aircraft-version.json')); assert d['mode']=='browser-beta' and len(d['commit'])==40; print('Deployed commit:',d['commit'])"
       - name: Prepare original synthetic speech
         run: |
           sudo apt-get update
           sudo apt-get install -y espeak-ng ffmpeg
-          espeak-ng -v en-us -s 135 -w /tmp/aircraft-speech.wav "Hello. This is a video caption test."
-          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=320x180:rate=24" -i /tmp/aircraft-speech.wav -shortest -c:v libvpx -b:v 200k -c:a libopus /tmp/aircraft-speech.webm
-      - name: Run actual model on deployed website
-        run: node tests/whisper-live.cjs
+          espeak-ng -v en-us -s 135 -w /tmp/aircraft-en.wav "Hello. This is a video caption test."
+          espeak-ng -v id -s 135 -w /tmp/aircraft-id.wav "Halo, ini adalah video uji coba suara."
+          for lang in en id; do
+            ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=320x180:rate=24" -i "/tmp/aircraft-$lang.wav" -shortest -c:v libvpx -b:v 200k -c:a libopus "/tmp/aircraft-$lang.webm"
+          done
+      - name: Verify public editing and inspect downloaded video
+        run: |
+          AIRCRAFT_EXPORT_TEST_PATH=/tmp/aircraft-export.webm node tests/browser-studio.cjs
+          ffprobe -v error -show_streams -show_format -of json /tmp/aircraft-export.webm > /tmp/aircraft-export.json
+          python3 -c "import json; d=json.load(open('/tmp/aircraft-export.json')); assert {'video','audio'} <= {s['codec_type'] for s in d['streams']}; print('Downloaded output contains playable audio and video streams')"
+          ffmpeg -v error -i /tmp/aircraft-export.webm -f null -
+      - name: Actual public Whisper inference English
+        run: AIRCRAFT_SPEECH_FILE=/tmp/aircraft-en.webm AIRCRAFT_SRT_TEST_PATH=/tmp/aircraft-en.srt node tests/whisper-live.cjs
+      - name: Actual public Whisper inference Indonesian
+        run: AIRCRAFT_SPEECH_LANGUAGE=indonesian AIRCRAFT_SPEECH_FILE=/tmp/aircraft-id.webm AIRCRAFT_SRT_TEST_PATH=/tmp/aircraft-id.srt node tests/whisper-live.cjs
+      - name: Verify subtitle files
+        run: |
+          python3 -c "import pathlib,re; files=[pathlib.Path('/tmp/aircraft-'+l+'.srt').read_text() for l in ('en','id')]; assert all(re.search(r'\d\d:\d\d:\d\d,\d\d\d --> \d\d:\d\d:\d\d,\d\d\d',f) for f in files); print('Both SRT files have timestamped captions')"

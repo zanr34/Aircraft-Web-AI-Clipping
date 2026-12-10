@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',acceptDownloads:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('http://127.0.0.1:8766/');
+  await page.goto(process.env.AIRCRAFT_PUBLIC_TEST_URL||'http://127.0.0.1:8766/',{waitUntil:'load',timeout:60000});
   await page.getByRole('link',{name:'Buka Studio',exact:true}).click();
   assert.ok(page.url().endsWith('/browser-studio.html'));
   await page.locator('#sample').click();
@@ -29,6 +29,7 @@ const assert=require('node:assert/strict');
   const d=await download;
   assert.match(d.suggestedFilename(),/^AirCraft-clip\.(mp4|webm)$/);
   assert.equal(await d.failure(),null);
+  if(process.env.AIRCRAFT_EXPORT_TEST_PATH)await d.saveAs(process.env.AIRCRAFT_EXPORT_TEST_PATH);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await page.locator('#sample').click();
   await page.waitForFunction(()=>!document.getElementById('autoClip').disabled);
