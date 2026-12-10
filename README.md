@@ -14,7 +14,7 @@ Buka http://127.0.0.1:8765. Mode lokal: maksimum upload 1 GB, sumber 60 menit, e
 Upload, preview, trimming, kandidat highlight, transkripsi Whisper, impor/ekspor SRT, caption yang dapat diedit, saran hook dan B-roll, tiga preset caption, overlay gambar, ekspor MP4 720p/1080p, serta timeline rentang. Viral Score, hook, clipping, saran visual dan template masih menggunakan heuristik, bukan model prediksi viral atau generative AI. Timeline belum drag-and-drop multitrack.
 
 ## Hosting
-Lihat DEPLOY.md. Hosting masih pilot terbatas dengan HTTP Basic authentication dan cookie sesi browser yang ditandatangani. Sesi browser terisolasi untuk media/hasil render. Belum ada akun individual, database proyek, object storage, worker terpisah, atau autentikasi publik. Jangan buka editor tanpa akses terbatas. Pengguna dapat menghapus seluruh media sesi dari editor; pada mode hosted data juga mengikuti retensi sekitar dua jam dan dibersihkan saat POST berikutnya. Restart server membatalkan cookie lama.
+Lihat DEPLOY.md. Hosting masih pilot terbatas dengan HTTP Basic authentication dan cookie sesi browser yang ditandatangani. Sesi browser terisolasi untuk media/hasil render. Akun penguji individual berbasis undangan tersedia melalui panel developer, dengan hash password PBKDF2 dan SQLite. Belum ada database proyek, object storage, worker terpisah, atau autentikasi publik. Database akun tersimpan dalam workspace_data dan dapat hilang saat redeploy tanpa persistent disk. Jangan buka editor tanpa akses terbatas. Pengguna dapat menghapus seluruh media sesi dari editor; pada mode hosted data juga mengikuti retensi sekitar dua jam dan dibersihkan saat POST berikutnya. Restart server membatalkan cookie lama.
 
 ## Testing
 ```

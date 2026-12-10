@@ -11,6 +11,19 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from unittest.mock import patch
 import server
+import accounts
+
+
+class AccountsTests(unittest.TestCase):
+    def test_tester_accounts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            password=accounts.create(root,'beta_test')
+            self.assertTrue(accounts.verify(root,'beta_test',password))
+            self.assertFalse(accounts.verify(root,'beta_test','wrong'))
+            self.assertEqual(accounts.list_testers(root),['beta_test'])
+            self.assertTrue(accounts.revoke(root,'beta_test'))
+            self.assertFalse(accounts.verify(root,'beta_test',password))
 
 
 class MediaTests(unittest.TestCase):

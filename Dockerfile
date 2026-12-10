@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements-ai.txt .
 RUN pip install --no-cache-dir -r requirements-ai.txt
 RUN useradd --create-home aircraft && mkdir -p /app/workspace_data /app/model_cache && chown -R aircraft:aircraft /app
-COPY --chown=aircraft:aircraft server.py index.html studio.html ./
+COPY --chown=aircraft:aircraft server.py accounts.py index.html studio.html ./
 COPY --chown=aircraft:aircraft css ./css
 COPY --chown=aircraft:aircraft js ./js
 USER aircraft

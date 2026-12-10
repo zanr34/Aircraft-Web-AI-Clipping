@@ -44,9 +44,31 @@ $('export').onclick=()=>task(async()=>{if(!(end>start)||!config||end-start>confi
 $('reframe').onclick=()=>task(async()=>{status('Mendeteksi posisi wajah dalam klip…');const r=await api('reframe',{id,start,end});applyCrop(r.x,r.y);status(r.samples?`Crop wajah statis dari ${r.samples} sampel. Tinjau hasil ekspor.`:'Wajah tidak terdeteksi; crop tengah digunakan.');});
 $('centerCrop').onclick=()=>applyCrop(.5,.5);
 $('trimSilence').onclick=()=>task(async()=>{status('Menganalisis bagian audio yang hening…');const r=await api('trim-silence',{id,start,end});if(r.changed){start=r.start;end=r.end;clearScore();v.currentTime=start;update();status('Rentang diperpendek pada awal/akhir yang hening. Tinjau sebelum ekspor.');}else status('Tidak ditemukan bagian hening di tepi klip yang bisa dipotong.');});
-fetch('/api/health',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Server tidak tersedia');return r.json()}).then(j=>{if(!j.ffmpeg)throw Error('FFmpeg tidak ditemukan');config=j;$('health').textContent=`FFMPEG READY · WHISPER ${j.model_loaded?'LOADED':j.whisper?'INSTALLED':'NOT INSTALLED'}`;$('sessionMode').textContent=j.hosted?'Pilot online · sesi browser terpisah':'Studio lokal';$('filename').textContent=`Pilih video dari perangkat (maks. ${j.max_upload_mb} MB, ${Math.round(j.max_seconds/60)} menit).`;$('limits').textContent=j.hosted?`Pilot terbatas: media diunggah ke server, maks. ${j.max_export} detik per ekspor. Sesi dan penyimpanan sementara sekitar 2 jam. Jangan unggah konten sensitif.`:`Mode lokal: media diproses di perangkat ini. Ekspor maks. ${j.max_export/60} menit.`;for(const opt of $('length').options)opt.disabled=Number(opt.value)>j.max_export;if(j.hosted)$('length').value='30';controls();}).catch(e=>{$('health').textContent='SERVER OFFLINE';status(e.message+'. Muat ulang halaman setelah server tersedia.');controls();});
+fetch('/api/health',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Server tidak tersedia');return r.json()}).then(j=>{if(!j.ffmpeg)throw Error('FFmpeg tidak ditemukan');config=j;$('adminPanel').hidden=!(j.hosted&&j.role==='developer');$('roleLabel').textContent=j.role==='developer'?'Developer':'Penguji';if(j.hosted&&j.role==='developer')refreshTesters().catch(e=>status(e.message));$('health').textContent=`FFMPEG READY · WHISPER ${j.model_loaded?'LOADED':j.whisper?'INSTALLED':'NOT INSTALLED'}`;$('sessionMode').textContent=j.hosted?'Pilot online · sesi browser terpisah':'Studio lokal';$('filename').textContent=`Pilih video dari perangkat (maks. ${j.max_upload_mb} MB, ${Math.round(j.max_seconds/60)} menit).`;$('limits').textContent=j.hosted?`Pilot terbatas: media diunggah ke server, maks. ${j.max_export} detik per ekspor. Sesi dan penyimpanan sementara sekitar 2 jam. Jangan unggah konten sensitif.`:`Mode lokal: media diproses di perangkat ini. Ekspor maks. ${j.max_export/60} menit.`;for(const opt of $('length').options)opt.disabled=Number(opt.value)>j.max_export;if(j.hosted)$('length').value='30';controls();}).catch(e=>{$('health').textContent='SERVER OFFLINE';status(e.message+'. Muat ulang halaman setelah server tersedia.');controls();});
 controls();
 
 $('resetProject').onclick=()=>{if(confirm('Hapus seluruh media dan hasil render dari sesi browser ini, lalu mulai proyek baru? Simpan hasil penting terlebih dahulu.'))task(async()=>{await api('clear-session',{});location.reload();});};
 $('saveSrt').onclick=()=>{if(!segments.length){status('Belum ada subtitle.');return}const stamp=t=>{let ms=Math.round(t*1000);return String(Math.floor(ms/3600000)).padStart(2,'0')+':'+String(Math.floor(ms/60000)%60).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+','+String(ms%1000).padStart(3,'0')};const body=segments.map((s,i)=>`${i+1}\n${stamp(s.start)} --> ${stamp(s.end)}\n${s.text}`).join('\n\n');const link=document.createElement('a');const href=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));link.href=href;link.download='AirCraft-captions.srt';link.click();setTimeout(()=>URL.revokeObjectURL(href),1000)};
 $('openExport').onclick=()=>{$('exportDialog').showModal();controls();};$('closeExport').onclick=()=>$('exportDialog').close();
+
+async function refreshTesters(){
+  const r=await fetch('/api/admin/testers',{cache:'no-store'});
+  if(!r.ok)throw Error('Gagal membaca daftar penguji.');
+  const data=await r.json(),list=$('testerList');list.replaceChildren();
+  for(const username of data.testers){
+    const row=document.createElement('div');row.className='tester-row';
+    const label=document.createElement('span');label.textContent=username;
+    const button=document.createElement('button');button.className='secondary';button.textContent='Cabut akses';
+    button.onclick=()=>{if(confirm('Cabut akses akun penguji ini?'))task(async()=>{await api('admin/testers/revoke',{username});await refreshTesters();status('Akses penguji dicabut.');});};
+    row.append(label,button);list.append(row);
+  }
+}
+$('createTester').onclick=()=>task(async()=>{
+  const username=$('testerName').value.trim();
+  if(!/^[a-zA-Z0-9_-]{3,32}$/.test(username))throw Error('Username 3-32 karakter: huruf, angka, underscore, strip.');
+  $('testerSecret').textContent='';
+  const r=await api('admin/testers/create',{username});
+  $('testerSecret').textContent='Username: '+r.username+' | Password sementara: '+r.password+' — salin secara privat; tidak dapat ditampilkan ulang.';
+  $('testerName').value='';await refreshTesters();status('Akun penguji dibuat.');
+});
+$('hideTesterSecret').onclick=()=>{$('testerSecret').textContent='';};

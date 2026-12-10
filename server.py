@@ -4,6 +4,7 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qs
 from http.cookies import SimpleCookie
+import accounts
 ROOT=Path(__file__).resolve().parent
 DATA=ROOT/'workspace_data'
 DATA.mkdir(exist_ok=True)
@@ -20,6 +21,8 @@ VIDEO_FORMATS={'mov','mp4','matroska','webm','avi'}
 INPUT_FLAGS=['-protocol_whitelist','file,pipe','-format_whitelist',FORMATS]
 LOG=logging.getLogger('aircraft')
 SESSION_TTL=7200
+AUTH_LOCK=threading.Lock()
+AUTH_FAILURES={}
 MAX_EXPORT=60 if HOSTED else 600
 PROCESS=threading.BoundedSemaphore(1 if HOSTED else 2)
 def cleanup():
@@ -236,6 +239,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.connection.settimeout(60)
     def session(self,create=False):
         if not HOSTED:return 'local'
+        principal=getattr(self,'principal','')
+        if not principal:return None
         cookie=SimpleCookie()
         try:cookie.load(self.headers.get('Cookie',''))
         except Exception:pass
@@ -244,20 +249,38 @@ class Handler(SimpleHTTPRequestHandler):
             token=val.value.split('.')
             if len(token)==3 and re.fullmatch(r'[a-f0-9]{32}',token[0]) and token[1].isascii() and token[1].isdigit() and len(token[1])<=12 and re.fullmatch(r'[a-f0-9]{64}',token[2]):
                 sid,stamp,sig=token
-                expected=hmac.new(SESSION_KEY,(sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
+                expected=hmac.new(SESSION_KEY,(principal+'|'+sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
                 if 0<=time.time()-int(stamp)<SESSION_TTL and hmac.compare_digest(sig,expected):return sid
         if not create:return None
         sid=secrets.token_hex(16); stamp=str(int(time.time()))
-        sig=hmac.new(SESSION_KEY,(sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
+        sig=hmac.new(SESSION_KEY,(principal+'|'+sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
         self.session_cookie=f'aircraft_session={sid}.{stamp}.{sig}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; Secure; SameSite=Strict'
         return sid
     def send_json(self,status,obj):
         b=json.dumps(obj,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
     def authorized(self):
-        if not HOSTED:return True
+        if not HOSTED:
+            self.principal='local';self.role='developer';return True
         raw=self.headers.get('Authorization','')
         expected='Basic '+base64.b64encode((USERNAME+':'+PASSWORD).encode()).decode()
-        if hmac.compare_digest(raw.encode(),expected.encode()):return True
+        if hmac.compare_digest(raw.encode(),expected.encode()):
+            self.principal=USERNAME;self.role='developer';return True
+        peer=self.client_address[0]
+        now=time.monotonic()
+        with AUTH_LOCK:
+            for key,(stamp,count) in list(AUTH_FAILURES.items()):
+                if now-stamp>60:AUTH_FAILURES.pop(key,None)
+            stamp,count=AUTH_FAILURES.get(peer,(now,0))
+            if count>=12 or len(AUTH_FAILURES)>2048:
+                self.send_json(429,{'error':'Terlalu banyak percobaan login. Coba lagi dalam satu menit.'});return False
+            AUTH_FAILURES[peer]=(stamp,count+1)
+        try:
+            if raw.startswith('Basic ') and len(raw)<1024:
+                name,secret=base64.b64decode(raw[6:],validate=True).decode().split(':',1)
+                if name!=USERNAME and accounts.verify(DATA,name,secret):
+                    with AUTH_LOCK:AUTH_FAILURES.pop(peer,None)
+                    self.principal=name;self.role='tester';return True
+        except (ValueError,UnicodeError):pass
         self.send_response(401)
         self.send_header('WWW-Authenticate','Basic realm="AirCraft Pilot"')
         self.send_header('Cache-Control','no-store')
@@ -283,7 +306,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/css/style.css','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+        if path=='/api/admin/testers':
+            if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
+            return self.send_json(200,{'testers':accounts.list_testers(DATA)})
         if path.startswith('/api/download/'):
             id=path.rsplit('/',1)[-1]
             if not re.fullmatch('[a-f0-9]{32}',id):return self.send_error(404)
@@ -341,10 +367,16 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            if path.startswith('/api/admin/'):
+                if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
+                name=req.get('username')
+                if not isinstance(name,str) or name==USERNAME:raise ValueError('Username tidak valid.')
+                if path.endswith('/create'):return self.send_json(200,{'username':name,'password':accounts.create(DATA,name)})
+                return self.send_json(200,{'revoked':accounts.revoke(DATA,name)})
             if path=='/api/clear-session':
                 deleted=0
                 for folder in DATA.iterdir():
