@@ -108,3 +108,6 @@ Browser ONNX runtime is bundled with esbuild to resolve bare ESM imports and ser
 
 ## Release hardening
 The public editor exports clip-relative SRT, imports SRT relative to the selected clip, clears old timed captions, offers 480p and experimental 720p export, and uses the same motion crop math for preview and rendering. Release checks verify subtitle timing and decode a real 720x1280 output with audio. Previous passing release remains online until the new Pages workflow succeeds.
+
+## Public release verification
+After every successful Pages release, the read-only Live public release acceptance workflow checks the live HTTPS deployment, editor, 720p output, English/Indonesian Whisper inference and SRT. It does not deploy services, spend cloud credits or expose user media. All fixtures are synthetic. Clip candidate generation includes the final eligible window, and invalid/empty clip ranges disable caption/export. The public browser beta remains distinct from the restricted Python cloud pilot.

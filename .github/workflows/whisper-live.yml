@@ -1,16 +1,17 @@
 name: Live public release acceptance
 on:
   workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: ['Publish landing preview']
+    types: [completed]
     branches: [main]
-    paths:
-      - '.github/workflows/whisper-live.yml'
 permissions:
   contents: read
 jobs:
   public-acceptance:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     env:
       AIRCRAFT_PUBLIC_TEST_URL: https://zanr34.github.io/Aircraft-Web-AI-Clipping/
       AIRCRAFT_WHISPER_TEST_URL: https://zanr34.github.io/Aircraft-Web-AI-Clipping/browser-studio.html
@@ -38,7 +39,7 @@ jobs:
         run: |
           AIRCRAFT_EXPORT_TEST_PATH=/tmp/aircraft-export.webm node tests/browser-studio.cjs
           ffprobe -v error -show_streams -show_format -of json /tmp/aircraft-export.webm > /tmp/aircraft-export.json
-          python3 -c "import json; d=json.load(open('/tmp/aircraft-export.json')); assert {'video','audio'} <= {s['codec_type'] for s in d['streams']}; print('Downloaded output contains playable audio and video streams')"
+          python3 -c "import json; d=json.load(open('/tmp/aircraft-export.json')); assert {'video','audio'} <= {s['codec_type'] for s in d['streams']}; assert any(s.get('codec_type')=='video' and s.get('width')==720 and s.get('height')==1280 for s in d['streams']); print('Downloaded 720p output contains playable audio and video streams')"
           ffmpeg -v error -i /tmp/aircraft-export.webm -f null -
       - name: Actual public Whisper inference English
         run: AIRCRAFT_SPEECH_FILE=/tmp/aircraft-en.webm AIRCRAFT_SRT_TEST_PATH=/tmp/aircraft-en.srt node tests/whisper-live.cjs

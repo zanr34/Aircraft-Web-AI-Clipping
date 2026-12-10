@@ -9,3 +9,8 @@ assert.deepEqual(a.parseSrt('1\r\n00:00:00,000 --> 00:00:03,000\r\nHalo\r\n',5,7
 assert.equal(a.parseSrt('invalid',0,10).length,0);
 assert.deepEqual(a.cropOffset({x:.8,y:.5},100,100,200,100),{x:-100,y:0});
 console.log('Clip-relative SRT, subtitle import and crop offsets passed.');
+
+const tailSamples=Array.from({length:45},(_,i)=>({t:i,audio:i>=35?1:0,motion:i>=35?1:0,x:.5,y:.5}));
+assert.equal(a.candidates(tailSamples,45,30).some(c=>c.end===45),true);
+assert.deepEqual(a.candidates(tailSamples,45,0),[]);
+console.log('Final candidate coverage and invalid target passed.');

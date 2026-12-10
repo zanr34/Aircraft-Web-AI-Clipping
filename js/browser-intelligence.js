@@ -9,10 +9,11 @@ function frameDelta(old,now,w,h){
  return {motion:sum/(w*h),x:sum>.01?xs/sum:.5,y:sum>.01?ys/sum:.5};
 }
 function candidates(samples,duration,target){
- if(!samples.length||!Number.isFinite(duration)||duration<=0)return [];
+ if(!samples.length||!Number.isFinite(duration)||duration<=0||!Number.isFinite(target)||target<=0)return [];
  const len=Math.min(target,duration),step=Math.max(1,len/3),rows=[];
  const peak=Math.max(.015,...samples.map(s=>s.audio||0)),motionPeak=Math.max(.025,...samples.map(s=>s.motion||0));
- for(let a=0;a<=duration-len+.01;a+=step){const b=Math.min(duration,a+len),group=samples.filter(s=>s.t>=a&&s.t<b);if(!group.length)continue;
+ const starts=[];for(let a=0;a<duration-len;a+=step)starts.push(a);starts.push(Math.max(0,duration-len));
+ for(const a of starts){const b=Math.min(duration,a+len),group=samples.filter(s=>s.t>=a&&s.t<b);if(!group.length)continue;
  const mean=k=>group.reduce((n,s)=>n+(s[k]||0),0)/group.length;
  const energy=clamp(mean('audio')/peak,0,1),movement=clamp(mean('motion')/motionPeak,0,1);
  const score=Math.round(100*(.6*energy+.4*movement));
