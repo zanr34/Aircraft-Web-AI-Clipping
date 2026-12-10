@@ -15,6 +15,40 @@ import accounts
 import jobs
 import integrations
 import local_engine
+import local_llm
+import os
+from unittest.mock import MagicMock
+
+
+class LocalLLMTests(unittest.TestCase):
+    def test_off_by_default(self):
+        with patch.dict(os.environ,{},clear=True):
+            self.assertFalse(local_llm.status()['configured'])
+            with self.assertRaises(ValueError):local_llm.review('Hello')
+    def test_private_model_and_endpoint(self):
+        base={'AIRCRAFT_LLM_MODE':'ollama','AIRCRAFT_LLM_MODEL':'qwen2.5:3b'}
+        with patch.dict(os.environ,base,clear=True):
+            self.assertEqual(local_llm.settings()[1],'http://127.0.0.1:11434/v1')
+        for extras in ({'AIRCRAFT_LLM_BASE_URL':'https://external.example/v1'},{'AIRCRAFT_LLM_MODEL':'qwen-cloud'}):
+            with patch.dict(os.environ,{**base,**extras},clear=True):self.assertIsNone(local_llm.settings())
+    def test_router_requires_local_assertion_token_and_route(self):
+        env={'AIRCRAFT_LLM_MODE':'9router','AIRCRAFT_ROUTER_KEY':'test-private-token-123','AIRCRAFT_ROUTER_MODEL':'ollama/qwen2.5:3b'}
+        with patch.dict(os.environ,env,clear=True):self.assertIsNone(local_llm.settings())
+        with patch.dict(os.environ,{**env,'AIRCRAFT_ROUTER_LOCAL_ONLY':'1'},clear=True):
+            self.assertEqual(local_llm.settings()[2],'ollama/qwen2.5:3b')
+        with patch.dict(os.environ,{**env,'AIRCRAFT_ROUTER_LOCAL_ONLY':'1','AIRCRAFT_ROUTER_MODEL':'cloud/other'},clear=True):
+            self.assertIsNone(local_llm.settings())
+    def test_mock_completion_and_failure(self):
+        with patch.dict(os.environ,{'AIRCRAFT_LLM_MODE':'ollama'},clear=True),patch('local_llm.build_opener') as build:
+            opener=build.return_value
+            response=opener.open.return_value.__enter__.return_value
+            response.read.return_value=b'{"choices":[{"message":{"content":"Hook test"}}]}'
+            self.assertEqual(local_llm.review('Test transcript')['text'],'Hook test')
+            request=opener.open.call_args.args[0]
+            self.assertEqual(request.full_url,'http://127.0.0.1:11434/v1/chat/completions')
+            self.assertFalse(json.loads(request.data)['stream'])
+            opener.open.side_effect=OSError('offline')
+            with self.assertRaises(ValueError):local_llm.review('Test transcript')
 
 
 class LocalEngineTests(unittest.TestCase):

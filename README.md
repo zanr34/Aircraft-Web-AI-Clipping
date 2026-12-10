@@ -39,3 +39,23 @@ Optional dynamic crop interpolates positions from up to 30 sampled face detectio
 
 ## Local Intelligence (no cloud API keys)
 The studio includes local transcript review (extractive keywords, hook candidates and estimated pace), OpenCV scene-change analysis and PNG B-roll graphic presets. It uses no external inference requests, and does not claim generative AI or validated virality prediction. OpenCV and NumPy are already in requirements-ai.txt. Cloud integrations remain optional and inactive without their credentials. Gemini API terms exclude applications likely to be accessed by under-18s; Groq and OpenRouter account/service eligibility is 18+. Do not bypass provider age or usage limits. No adapters for these providers are enabled or added to this school beta.
+
+
+## Optional local LLM: Ollama and 9Router
+AirCraft supports a server-side OpenAI-compatible local chat adapter. It is OFF by default. Use direct Ollama first for testing; Qwen2.5 3B is the selected lightweight starting model, with 1.5B and 7B options. Model download and a running inference process are required. Install Ollama from https://ollama.com/download and download the chosen model; disable Ollama cloud features (OLLAMA_NO_CLOUD=1) and restart it. The model needs additional RAM/CPU or GPU capacity beyond the model file size.
+
+For a direct local Windows test, after Ollama is running with cloud disabled:
+
+```powershell
+ollama pull qwen2.5:3b
+$env:AIRCRAFT_HOSTED='0'
+$env:AIRCRAFT_LLM_MODE='ollama'
+$env:AIRCRAFT_LLM_MODEL='qwen2.5:3b'
+python server.py
+```
+
+Open the Studio, upload a video or import a transcript, and try AI review. No API charge for locally executed inference.
+
+Optional 9Router mode is exclusively for a dedicated, self-managed instance connected to local Ollama. See https://github.com/decolua/9router for upstream installation instructions. Do not configure restricted third-party providers, cloud credentials, cloud sync, account rotation or cloud fallback. Keep the gateway, its dashboard and Ollama inaccessible from the public internet, with network egress restricted during inference. Select the local Ollama route in the installed router version; the supported explicit IDs are ollama/qwen2.5:3b or ollama-local/qwen2.5:3b (use the ID shown by your local instance). Set AIRCRAFT_LLM_MODE=9router, AIRCRAFT_ROUTER_LOCAL_ONLY=1 after verifying that setup, AIRCRAFT_ROUTER_MODEL to that exact route, and AIRCRAFT_ROUTER_KEY to the gateway's own private token. The marker is an operator assertion, not a verification of downstream routing. The adapter rejects public URLs, redirects, arbitrary model IDs and proxies; it does not call cloud APIs when local inference fails. Use direct Ollama if the local-only gateway configuration cannot be verified.
+
+Only the developer can use the LLM beta, capped at 20 requests per day in SQLite. No media is sent to the LLM: it receives the selected transcript/caption only. Outputs are qualitative suggestions, not a viral prediction. Inference failure leaves existing extractive review usable. GitHub regression tests use mocked responses; a live inference test is still required. On hosting, loopback points to the hosting process, not your laptop. The private service names in the example are for a separately configured private container network, not an automatically deployed service.

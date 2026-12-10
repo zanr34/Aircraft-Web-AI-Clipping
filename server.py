@@ -8,6 +8,7 @@ import accounts
 import jobs
 import integrations
 import local_engine
+import local_llm
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
 DATA.mkdir(parents=True,exist_ok=True)
@@ -342,7 +343,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/css/style.css','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'llm':local_llm.status() if self.role=='developer' else {'configured':False},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
         if path=='/api/admin/testers':
             if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
             return self.send_json(200,{'testers':accounts.list_testers(DATA)})
@@ -433,10 +434,18 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image','/api/local/review','/api/local/scenes','/api/local/graphic'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image','/api/local/review','/api/local/scenes','/api/local/graphic','/api/local/llm-review'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            if path=='/api/local/llm-review':
+                if self.role!='developer':return self.send_json(403,{'error':'LLM beta hanya untuk developer.'})
+                if req.get('consent') is not True:raise ValueError('Persetujuan pemrosesan model diperlukan.')
+                text=req.get('text')
+                if not isinstance(text,str) or not 1<=len(text.strip())<=6000:raise ValueError('Teks harus 1–6000 karakter.')
+                if not local_llm.status()['configured']:raise ValueError('Model lokal belum dikonfigurasi.')
+                integrations.quota(DATA,'local_llm',20)
+                return self.send_json(200,local_llm.review(text))
             if path.startswith('/api/local/'):
                 p=media(req.get('id'),owner)
                 start,end=validate_range(p,req)
