@@ -24,3 +24,6 @@ python -m unittest discover -s tests -v
 docker build -t aircraft-beta .
 ```
 Tes mencakup validasi subtitle, kepemilikan media, aset, autentikasi, batas origin, analisis, render sintetis, pengunduhan privat dan penghapusan sesi. Whisper model dan browser nyata tetap perlu diuji terpisah. Jangan mengklaim tes lulus sebelum menjalankannya.
+
+## Fitur beta tambahan
+Paket AI menambahkan OpenCV headless untuk deteksi wajah frontal pada sampel klip dan crop statis, bukan tracking dinamis. Reduksi noise memakai filter FFmpeg; trim hening hanya awal/akhir dan dapat ditinjau sebelum ekspor. Preview crop merupakan perkiraan hasil render. Tidak ada pengenalan identitas wajah. Model Whisper tetap perlu diunduh dan diuji.

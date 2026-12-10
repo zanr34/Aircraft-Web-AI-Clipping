@@ -117,6 +117,56 @@ def analysis(p,segments,length):
             selected.append(c)
         if len(selected)>=5:break
     return {'clips':selected,'duration':d,'method':'Energi audio + kepadatan transkrip & kata hook' if segments else ('Energi audio (heuristik)' if energy else 'Pembagian durasi; skor tidak tersedia')}
+def face_anchor(p,start,end):
+    """Sample a clip for a static, face-aware crop; no identity recognition."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        raise ValueError('OpenCV belum terpasang. Instal requirements-ai.txt.') from None
+    cv2.setNumThreads(1)
+    detector=cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
+    if detector.empty():raise RuntimeError('Model deteksi wajah tidak tersedia.')
+    duration=end-start
+    fps=min(2.0,12/max(duration,.1))
+    w,h=320,180
+    raw=run(['ffmpeg','-v','error','-ss',str(start),*INPUT_FLAGS,'-i',str(p),'-an','-t',str(duration),'-vf',f'fps={fps},scale={w}:{h},format=gray','-frames:v','12','-f','rawvideo','-pix_fmt','gray','-threads','1','-'],90)
+    coords=[]
+    size=w*h
+    for off in range(0,len(raw)-size+1,size):
+        frame=np.frombuffer(raw[off:off+size],dtype=np.uint8).reshape(h,w)
+        faces=detector.detectMultiScale(frame,scaleFactor=1.12,minNeighbors=5,minSize=(22,22))
+        if len(faces):
+            x,y,fw,fh=max(faces,key=lambda item:int(item[2])*int(item[3]))
+            coords.append(((float(x)+float(fw)/2)/w,(float(y)+float(fh)/2)/h))
+    if not coords:return {'x':.5,'y':.5,'samples':0}
+    return {'x':round(float(np.median([p[0] for p in coords])),4),'y':round(float(np.median([p[1] for p in coords])),4),'samples':len(coords)}
+
+def trim_silence(p,start,end):
+    """Suggest trim of quiet beginning/end; never silently remove internal speech."""
+    if end-start<.5:return {'start':start,'end':end,'changed':False}
+    raw=run(['ffmpeg','-v','error','-ss',str(start),*INPUT_FLAGS,'-i',str(p),'-vn','-t',str(end-start),'-ac','1','-ar','8000','-f','s16le','-'],90)
+    a=array.array('h');a.frombytes(raw)
+    if sys.byteorder!='little':a.byteswap()
+    size=1600
+    active=[]
+    for i in range(0,len(a),size):
+        block=a[i:i+size]
+        if len(block) and math.sqrt(sum(v*v for v in block)/len(block))/32768>=.012:
+            active.append(i/8000)
+    if not active:return {'start':start,'end':end,'changed':False}
+    lo=max(start,start+active[0]-.2)
+    hi=min(end,start+active[-1]+.4)
+    if hi-lo<.3:return {'start':start,'end':end,'changed':False}
+    return {'start':round(lo,3),'end':round(hi,3),'changed':lo>start+.05 or hi<end-.05}
+
+def validate_range(p,req):
+    duration=float(probe(p)['format']['duration'])
+    start=float(req.get('start',0));end=float(req.get('end',duration))
+    if not math.isfinite(start) or not math.isfinite(end) or not 0<=start<end<=duration+.05 or end-start>MAX_EXPORT+.05:
+        raise ValueError('Pilih rentang klip valid sebelum analisis.')
+    return start,min(end,duration)
+
 def ass_time(t):
     t=max(0,round(t*100));return f'{t//360000}:{t//6000%60:02}:{t//100%60:02}.{t%100:02}'
 def ass_text(t):
@@ -154,7 +204,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if a<b:cues.append((a,b,s['text']))
     ass.write_text(head+''.join(f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{ass_text(t)}\n' for a,b,t in cues),encoding='utf-8')
     args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),*INPUT_FLAGS,'-i',str(p)]
-    chain=f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[v0]'
+    cx=float(req.get('crop_x',.5));cy=float(req.get('crop_y',.5))
+    if not all(math.isfinite(v) and 0<=v<=1 for v in (cx,cy)):raise ValueError('Posisi crop tidak valid.')
+    chain=f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:x='max(0,min(iw-ow,iw*{cx}-ow/2))':y='max(0,min(ih-oh,ih*{cy}-oh/2))',setsar=1[v0]"
     if br:
         t=max(0,min(dur,float(req.get('broll_time',0))))
         b=min(dur,t+max(.5,min(15,float(req.get('broll_duration',4)))))
@@ -168,6 +220,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     else: chain+=f';[{label}]null[vout]'
     out=folder/'clip.mp4'
     args+=['-filter_complex',chain,'-map','[vout]','-map','0:a:0?','-t',str(dur),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-movflags','+faststart',str(out)]
+    if req.get('denoise') is True and any(v.get('codec_type')=='audio' for v in info['streams']):
+        args[-1:-1]=['-af','afftdn=nf=-25']
     try:
         res=subprocess.run(args,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=1800)
         if res.returncode:raise RuntimeError(res.stderr.decode(errors='replace')[-1500:])
@@ -229,7 +283,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/css/style.css','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'hosted':HOSTED,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
         if path.startswith('/api/download/'):
             id=path.rsplit('/',1)[-1]
             if not re.fullmatch('[a-f0-9]{32}',id):return self.send_error(404)
@@ -287,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
@@ -304,6 +358,8 @@ class Handler(SimpleHTTPRequestHandler):
             req['segments']=validated_segments(req.get('segments',[]))
             if path=='/api/analyze':result=analysis(p,req['segments'],req.get('length',30))
             elif path=='/api/transcribe':result={'segments':transcribe(p)}
+            elif path=='/api/reframe':result=face_anchor(p,*validate_range(p,req))
+            elif path=='/api/trim-silence':result=trim_silence(p,*validate_range(p,req))
             else:
                 if not isinstance(req.get('manual',''),str) or len(req.get('manual',''))>2000:raise ValueError('Caption maksimum 2000 karakter.')
                 if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('720','1080'):raise ValueError('Pengaturan ekspor tidak valid.')

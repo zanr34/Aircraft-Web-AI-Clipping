@@ -88,7 +88,14 @@ class IntegrationTests(unittest.TestCase):
         status,_,body=self.request('/api/analyze',{'id':uid,'length':15},first)
         self.assertEqual(status,200,body)
         self.assertTrue(json.loads(body)['clips'])
-        status,_,body=self.request('/api/export',{'id':uid,'start':0,'end':1,'manual':'AirCraft test','ratio':'9:16','quality':'720'},first)
+        status,_,body=self.request('/api/trim-silence',{'id':uid,'start':0,'end':1},first)
+        self.assertEqual(status,200,body)
+        self.assertFalse(json.loads(body)['changed'])
+        if __import__('importlib.util').util.find_spec('cv2') is not None:
+            status,_,body=self.request('/api/reframe',{'id':uid,'start':0,'end':1},first)
+            self.assertEqual(status,200,body)
+            self.assertEqual(json.loads(body)['samples'],0)
+        status,_,body=self.request('/api/export',{'id':uid,'start':0,'end':1,'manual':'AirCraft test','ratio':'9:16','quality':'720','denoise':True,'crop_x':.8,'crop_y':.3},first)
         self.assertEqual(status,200,body)
         download=json.loads(body)['download']
         self.assertEqual(self.request(download,cookie=second)[0],404)
