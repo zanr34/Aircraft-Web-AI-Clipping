@@ -70,23 +70,28 @@
           ScrollTrigger.create({trigger:heading,animation:reveal,start:mobile?'clamp(top 88%)':'clamp(top 90%)',end:'clamp(top 56%)',scrub:.4});
         }
       });
-      // Animate each content block at its own viewport position, not the entire grid.
-      const blocks=document.querySelectorAll('.landing main .grid > article,.landing .workflow > li,.landing main > section:not(.hero) > p,.landing main > section:not(.hero) > a.button,.landing .hero-copy > p,.landing .hero-copy > .actions,.landing footer > *');
-      blocks.forEach(el=>{
+      // The hero is an entrance, not a scroll gate: it must finish even at scrollY=0.
+      const heroCopy=document.querySelectorAll('.hero-copy > p,.hero-copy > .actions');
+      gsap.fromTo(heroCopy,{y:16,opacity:.7},
+        {y:0,opacity:1,duration:.65,stagger:.12,delay:.15,ease:'power2.out',clearProps:'opacity,transform'});
+      // Each lower content block plays to completion as soon as it enters the viewport.
+      // No scrubbed opacity: stopping mid-scroll must never leave copy dark.
+      function enter(el,from,to){
+        const tween=gsap.fromTo(el,from,{...to,paused:true,immediateRender:true});
+        ScrollTrigger.create({trigger:el,start:'clamp(top 98%)',end:'clamp(bottom top)',
+          animation:tween,toggleActions:'play complete play none',
+          onRefresh:self=>{if(self.progress>0)tween.progress(1);}});
+      }
+      document.querySelectorAll('.landing main .grid > article,.landing .workflow > li,.landing main > section:not(.hero) > p,.landing main > section:not(.hero) > a.button,.landing footer > *').forEach(el=>{
         const card=el.matches('article,.workflow > li');
-        const animation=gsap.timeline({paused:true});
-        animation.fromTo(el,{y:card?36:22,opacity:card?.16:.25,scale:card?.98:1},
-          {y:0,opacity:1,scale:1,duration:1,ease:'power2.out',immediateRender:true});
-        ScrollTrigger.create({trigger:el,animation,start:'clamp(top 94%)',end:'clamp(top 65%)',scrub:.35});
+        enter(el,{y:card?28:16,opacity:.7},{y:0,opacity:1,duration:.65,ease:'power2.out'});
       });
-      // Preview container preserves its existing 3D rotation; animate the inner UI.
+      // Keep the preview legible too. Each row has its own entrance, with no dark hold.
       document.querySelectorAll('.hero .preview-head,.hero .mock-toolbar,.hero .mini-panel,.hero .mini-video,.hero .tracks > div').forEach(el=>{
-        gsap.fromTo(el,{y:18,opacity:.25},{y:0,opacity:1,duration:.8,ease:'power2.out',
-          scrollTrigger:{trigger:el,start:'clamp(top 94%)',end:'clamp(top 68%)',scrub:.3}});
+        enter(el,{y:12,opacity:.75},{y:0,opacity:1,duration:.55,ease:'power2.out'});
       });
       document.querySelectorAll('.hero .tracks i').forEach(el=>{
-        gsap.fromTo(el,{scaleX:.2},{scaleX:1,transformOrigin:'left center',ease:'none',
-          scrollTrigger:{trigger:el,start:'clamp(top 95%)',end:'clamp(top 65%)',scrub:.3}});
+        enter(el,{scaleX:.35},{scaleX:1,transformOrigin:'left center',duration:.6,ease:'power2.out'});
       });
       const progress=document.getElementById('scrollProgress');
       if (progress) gsap.fromTo(progress,{scaleX:0},{scaleX:1,ease:'none',

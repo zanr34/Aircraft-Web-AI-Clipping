@@ -97,3 +97,5 @@ GitHub Pages now includes a standalone browser editor (no server calls). Open St
 
 ## Cosmic full-page motion
 Every feature/problem/technology card, section copy, label, CTA, workflow step, preview element and footer entry gets its own scroll reveal. Headings retain per-word GSAP reveal; Vanta NET remains unchanged. A CSS-only fixed starfield and nebula add space depth without a second WebGL canvas. Pages tests include mobile mid-scroll reveal and use VP8/Opus sample media for Chromium compatibility.
+
+Hero readability fix: hero text/CTA animate independently of scroll and finish at rest; lower content and preview rows play their viewport-triggered entrance to completion, with a readable minimum opacity. Heading word reveal and Vanta NET are retained. Mobile regression checks verify hero brightness at scrollY=0 and card completion without additional scroll.

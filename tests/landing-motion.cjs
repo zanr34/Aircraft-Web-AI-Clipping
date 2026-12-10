@@ -66,12 +66,13 @@ async function eventually(page,fn,label,timeout=12000){
     await mobile.goto(url,{waitUntil:'load'});
     await eventually(mobile,()=>!!document.querySelector('.hero h1 .motion-word'),'mobile headings');
     assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
+    await eventually(mobile,()=>Array.from(document.querySelectorAll('.hero-copy > p,.hero-copy > .actions')).every(e=>Number(getComputedStyle(e).opacity)>.98),'hero copy and CTA finish at initial scroll');
+    assert.ok(await mobile.evaluate(()=>scrollY===0));
     const late=mobile.locator('#features article').last();
-    await eventually(mobile,()=>{const el=document.querySelector('#features article:last-child');const st=ScrollTrigger.getAll().find(t=>t.trigger===el);return !!st&&st.progress===0&&Number(getComputedStyle(el).opacity)<.3;},'independent mobile card before scroll');
-    await late.evaluate(e=>{const st=ScrollTrigger.getAll().find(t=>t.trigger===e);window.scrollTo({top:(st.start+st.end)/2,behavior:'instant'});});
-    await eventually(mobile,()=>{const el=document.querySelector('#features article:last-child');const st=ScrollTrigger.getAll().find(t=>t.trigger===el);const p=Number(getComputedStyle(el).opacity);return st.progress>.25&&st.progress<.75&&p>.3&&p<.99;},'mobile card mid reveal');
-    await late.evaluate(e=>{const st=ScrollTrigger.getAll().find(t=>t.trigger===e);window.scrollTo({top:st.end+8,behavior:'instant'});});
-    await eventually(mobile,()=>Number(getComputedStyle(document.querySelector('#features article:last-child')).opacity)>.98,'mobile card fully revealed');
+    await eventually(mobile,()=>{const el=document.querySelector('#features article:last-child');const st=ScrollTrigger.getAll().find(t=>t.trigger===el);const p=Number(getComputedStyle(el).opacity);return !!st&&st.progress===0&&p>=.69&&p<.99;},'independent mobile card before scroll');
+    await late.evaluate(e=>{const st=ScrollTrigger.getAll().find(t=>t.trigger===e);window.scrollTo({top:st.start+12,behavior:'instant'});});
+    await eventually(mobile,()=>Number(getComputedStyle(document.querySelector('#features article:last-child')).opacity)>.98,'mobile card fully revealed without further scroll');
+    await eventually(mobile,()=>Array.from(document.querySelectorAll('.hero-copy > p,.hero-copy > .actions')).every(e=>Number(getComputedStyle(e).opacity)>.98),'hero copy stays bright after scroll');
     assert.ok(await mobile.evaluate(()=>getComputedStyle(document.body,'::after').backgroundImage.includes('radial-gradient')));
     console.log('Landing motion smoke tests passed.');
   }finally{await browser.close();}

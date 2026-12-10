@@ -68,3 +68,9 @@ body.landing::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:
 @media(prefers-reduced-motion:reduce){.landing main p,.landing main .actions,.landing main a.button,.landing footer>*,
 .landing .hero .preview-head,.landing .hero .mock-toolbar,.landing .hero .mini-panel,.landing .hero .mini-video,.landing .hero .tracks>div{transform:none!important;opacity:1!important}}
 .landing a.button:focus-visible,.landing .actions:focus-within{opacity:1!important;transform:none!important}
+
+/* Hero readability: keep foreground above decorative WebGL; buttons remain interactive. */
+.landing .hero-copy,.landing .hero>.preview{position:relative;z-index:1}
+.landing .hero-copy .lead{color:#c5d3df}
+.landing .hero-copy .actions{opacity:1!important}
+.landing .hero-copy .actions:focus-within{transform:none!important}
