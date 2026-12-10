@@ -1,8 +1,9 @@
 """AirCraft local studio and restricted hosted pilot."""
-import array, json, math, os, re, shutil, subprocess, sys, threading, uuid, base64, hmac, time
+import array, json, math, os, re, shutil, subprocess, sys, threading, uuid, base64, hmac, time, secrets, hashlib, tempfile, logging
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+from http.cookies import SimpleCookie
 ROOT=Path(__file__).resolve().parent
 DATA=ROOT/'workspace_data'
 DATA.mkdir(exist_ok=True)
@@ -12,14 +13,23 @@ USERNAME=os.getenv('AIRCRAFT_USERNAME','aircraft')
 ORIGIN=os.getenv('AIRCRAFT_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL','')
 MAX=(100 if HOSTED else 1024)*1024*1024
 MAX_SECONDS=120 if HOSTED else 3600
+SESSION_KEY=secrets.token_bytes(32)
+FORMATS='mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,png_pipe,jpeg_pipe,webp_pipe'
+IMAGE_FORMATS={'png_pipe','jpeg_pipe','webp_pipe'}
+VIDEO_FORMATS={'mov','mp4','matroska','webm','avi'}
+INPUT_FLAGS=['-protocol_whitelist','file,pipe','-format_whitelist',FORMATS]
+LOG=logging.getLogger('aircraft')
+SESSION_TTL=7200
 MAX_EXPORT=60 if HOSTED else 600
 PROCESS=threading.BoundedSemaphore(1 if HOSTED else 2)
 def cleanup():
     if not HOSTED:return
-    cutoff=time.time()-7200
+    cutoff=time.time()-SESSION_TTL
     for p in DATA.iterdir():
-        if p.is_dir() and re.fullmatch(r'[a-f0-9]{32}',p.name) and p.stat().st_mtime<cutoff:
-            shutil.rmtree(p,ignore_errors=True)
+        try:
+            if p.is_dir() and re.fullmatch(r'[a-f0-9]{32}',p.name) and p.stat().st_mtime<cutoff:
+                shutil.rmtree(p,ignore_errors=True)
+        except FileNotFoundError:pass
 
 MODEL=None
 LOCK=threading.Lock()
@@ -28,25 +38,60 @@ def run(args,timeout=600):
     if p.returncode: raise RuntimeError(p.stderr.decode(errors='replace')[-1400:])
     return p.stdout
 def probe(p):
-    return json.loads(run(['ffprobe','-v','error','-protocol_whitelist','file,pipe','-show_streams','-show_format','-of','json',str(p)],40))
-def media(id):
-    if not re.fullmatch(r'[a-f0-9]{32}',str(id)): raise ValueError('ID media tidak valid')
-    p=DATA/id/'source'
-    if not p.is_file(): raise ValueError('Media tidak ditemukan')
+    return json.loads(run(['ffprobe','-v','error',*INPUT_FLAGS,'-show_streams','-show_format','-of','json',str(p)],40))
+def owned_folder(id,owner):
+    if not isinstance(id,str) or not re.fullmatch(r'[a-f0-9]{32}',id):
+        raise ValueError('Media tidak ditemukan.')
+    folder=DATA/id
+    try:
+        if not hmac.compare_digest((folder/'owner').read_text(),owner):
+            raise ValueError('Media tidak ditemukan.')
+    except OSError:
+        raise ValueError('Media tidak ditemukan.') from None
+    return folder
+def media(id,owner,kind='video'):
+    folder=owned_folder(id,owner)
+    p=folder/'source'
+    if not p.is_file() or not (folder/'kind').is_file() or (folder/'kind').read_text()!=kind:
+        raise ValueError('Media tidak ditemukan atau jenis media tidak sesuai.')
     return p
+def new_folder(owner,kind):
+    id=uuid.uuid4().hex
+    folder=DATA/id
+    folder.mkdir(mode=0o700)
+    (folder/'owner').write_text(owner)
+    (folder/'kind').write_text(kind)
+    return id,folder
+def validated_segments(value):
+    if not isinstance(value,list) or len(value)>5000:raise ValueError('Maksimum 5000 segmen subtitle.')
+    result=[]
+    for segment in value:
+        if not isinstance(segment,dict):raise ValueError('Subtitle tidak valid.')
+        try:a,b=float(segment['start']),float(segment['end'])
+        except (KeyError,ValueError,TypeError):raise ValueError('Timestamp subtitle tidak valid.') from None
+        text=segment.get('text')
+        if not math.isfinite(a) or not math.isfinite(b) or not 0<=a<b<=MAX_SECONDS+1 or not isinstance(text,str) or len(text)>2000:
+            raise ValueError('Subtitle tidak valid.')
+        result.append({'start':a,'end':b,'text':text})
+    return sorted(result,key=lambda item:item['start'])
 def transcribe(p):
     global MODEL
     try: from faster_whisper import WhisperModel
     except ImportError: raise RuntimeError('Whisper belum terpasang. Jalankan pip install -r requirements-ai.txt.')
     with LOCK:
         if MODEL is None: MODEL=WhisperModel(os.getenv('AIRCRAFT_MODEL','tiny'),device='cpu',compute_type='int8')
-        segments,info=MODEL.transcribe(str(p),vad_filter=True,beam_size=3)
-        return [{'start':round(s.start,2),'end':round(s.end,2),'text':s.text.strip()} for s in segments if s.text.strip()]
+        with tempfile.TemporaryDirectory(dir=DATA) as tmp:
+            wav=Path(tmp)/'audio.wav'
+            run(['ffmpeg','-v','error',*INPUT_FLAGS,'-i',str(p),'-vn','-ac','1','-ar','16000','-t',str(MAX_SECONDS),str(wav)],120)
+            segments,info=MODEL.transcribe(str(wav),vad_filter=True,beam_size=3)
+            return [{'start':round(s.start,2),'end':round(s.end,2),'text':s.text.strip()} for s in segments if s.text.strip()][:5000]
 def analysis(p,segments,length):
     info=probe(p); d=float(info['format']['duration'])
-    length=max(5,min(90,float(length))); span=min(length,d)
+    length=float(length)
+    if not math.isfinite(length):raise ValueError('Durasi target tidak valid.')
+    length=max(5,min(90,MAX_EXPORT,length)); span=min(length,d)
     try:
-        pcm=run(['ffmpeg','-v','error','-protocol_whitelist','file,pipe','-i',str(p),'-vn','-ac','1','-ar','8000','-f','s16le','-'],600)
+        pcm=run(['ffmpeg','-v','error',*INPUT_FLAGS,'-i',str(p),'-vn','-ac','1','-ar','8000','-f','s16le','-'],600)
         a=array.array('h');a.frombytes(pcm)
         if sys.byteorder!='little':a.byteswap()
         energy=[math.sqrt(sum(x*x for x in a[i:i+8000])/max(1,len(a[i:i+8000])))/32768 for i in range(0,len(a),8000)]
@@ -76,7 +121,7 @@ def ass_time(t):
     t=max(0,round(t*100));return f'{t//360000}:{t//6000%60:02}:{t//100%60:02}.{t%100:02}'
 def ass_text(t):
     return str(t).replace('\\','／').replace('{','(').replace('}',')').replace('\r','').replace('\n',r'\N')[:2000]
-def export(p,req):
+def export(p,req,owner):
     info=probe(p); d=float(info['format']['duration'])
     st=float(req['start']);en=float(req['end'])
     if not (math.isfinite(st) and math.isfinite(en) and 0<=st<en<=d+.05 and en-st<=MAX_EXPORT):raise ValueError('Rentang klip melebihi batas ekspor atau durasi video.')
@@ -85,7 +130,7 @@ def export(p,req):
     if req.get('quality')=='1080':w,h=int(w*1.5),int(h*1.5)
     style=req.get('template','emerald')
     primary,outline,back,fontsize,bold={'emerald':('&H00A5F277','&H00102316','&H80000000',.045,1),'clean':('&H00FFFFFF','&H00101010','&H80000000',.036,0),'bold':('&H0000DFFF','&H00000000','&H80000000',.057,1)}.get(style,('&H00FFFFFF','&H00000000','&H80000000',.04,1))
-    job=uuid.uuid4().hex; folder=DATA/job;folder.mkdir()
+    job,folder=new_folder(owner,'export')
     ass=folder/'captions.ass'
     margin=round(h*.13);fs=round(min(w,h)*fontsize)
     head=f"""[Script Info]
@@ -106,13 +151,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             a=max(0,float(s['start'])-st);b=min(dur,float(s['end'])-st)
             if a<b:cues.append((a,b,s['text']))
     ass.write_text(head+''.join(f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{ass_text(t)}\n' for a,b,t in cues),encoding='utf-8')
-    args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),'-protocol_whitelist','file,pipe','-i',str(p)]
+    args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),*INPUT_FLAGS,'-i',str(p)]
     chain=f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[v0]'
     if req.get('broll'):
-        br=media(req['broll'])
+        br=media(req['broll'],owner,'image')
         t=max(0,min(dur,float(req.get('broll_time',0))))
         b=min(dur,t+max(.5,min(15,float(req.get('broll_duration',4)))))
-        args+=['-protocol_whitelist','file,pipe','-i',str(br)]
+        args+=[*INPUT_FLAGS,'-i',str(br)]
         chain+=f";[1:v]scale={int(w*.42)}:-2[br];[v0][br]overlay=W-w-24:24:enable='between(t,{t},{b})'[v1]"
         label='v1'
     else:label='v0'
@@ -123,10 +168,32 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     out=folder/'clip.mp4'
     args+=['-filter_complex',chain,'-map','[vout]','-map','0:a:0?','-t',str(dur),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-movflags','+faststart',str(out)]
     res=subprocess.run(args,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=1800)
-    if res.returncode:raise RuntimeError(res.stderr.decode(errors='replace')[-1500:])
+    if res.returncode:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise RuntimeError(res.stderr.decode(errors='replace')[-1500:])
     return {'download':'/api/download/'+job,'duration':dur,'width':w,'height':h}
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(60)
+    def session(self,create=False):
+        if not HOSTED:return 'local'
+        cookie=SimpleCookie()
+        try:cookie.load(self.headers.get('Cookie',''))
+        except Exception:pass
+        val=cookie.get('aircraft_session')
+        if val:
+            token=val.value.split('.')
+            if len(token)==3 and re.fullmatch(r'[a-f0-9]{32}',token[0]) and token[1].isdigit() and len(token[1])<=12:
+                sid,stamp,sig=token
+                expected=hmac.new(SESSION_KEY,(sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
+                if 0<=time.time()-int(stamp)<SESSION_TTL and hmac.compare_digest(sig,expected):return sid
+        if not create:return None
+        sid=secrets.token_hex(16); stamp=str(int(time.time()))
+        sig=hmac.new(SESSION_KEY,(sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
+        self.session_cookie=f'aircraft_session={sid}.{stamp}.{sig}; Path=/; Max-Age={SESSION_TTL}; HttpOnly; Secure; SameSite=Strict'
+        return sid
     def send_json(self,status,obj):
         b=json.dumps(obj,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
     def authorized(self):
@@ -141,6 +208,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         return False
     def end_headers(self):
+        if getattr(self,'session_cookie',None):self.send_header('Set-Cookie',self.session_cookie)
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Cache-Control','no-store')
@@ -154,11 +225,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200,{'status':'ok'})
         if path not in ('/','/index.html','/css/style.css','/healthz') and not self.authorized():return
         if path=='/api/health':
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None})
+            self.session(create=True)
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'hosted':HOSTED,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
         if path.startswith('/api/download/'):
             id=path.rsplit('/',1)[-1]
             if not re.fullmatch('[a-f0-9]{32}',id):return self.send_error(404)
-            p=DATA/id/'clip.mp4'
+            owner=self.session()
+            if not owner:return self.send_error(404)
+            try:p=owned_folder(id,owner)/'clip.mp4'
+            except ValueError:return self.send_error(404)
             if not p.is_file():return self.send_error(404)
             self.send_response(200);self.send_header('Content-Type','video/mp4');self.send_header('Content-Disposition','attachment; filename="AirCraft-clip.mp4"');self.send_header('Content-Length',str(p.stat().st_size));self.end_headers()
             with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)
@@ -167,46 +242,65 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_GET()
     def do_POST(self):
         if not self.authorized():return
+        self.close_connection=True
+        owner=self.session()
+        if not owner:return self.send_json(401,{'error':'Sesi berakhir. Muat ulang Studio.'})
+        if self.headers.get('Origin') not in ((ORIGIN,) if HOSTED else (None,'http://127.0.0.1:8765','http://localhost:8765')):return self.send_json(403,{'error':'Origin tidak diizinkan'})
         if not PROCESS.acquire(blocking=False):
             self.close_connection=True
             return self.send_json(429,{'error':'Server sedang memproses pekerjaan lain.'})
         try:
             cleanup()
-            if self.headers.get('Origin') not in ((ORIGIN,) if HOSTED else (None,'http://127.0.0.1:8765','http://localhost:8765')):return self.send_json(403,{'error':'Origin tidak diizinkan'})
             n=int(self.headers.get('Content-Length','0'))
             if not 0<n<=MAX:raise ValueError(f'Batas ukuran {MAX//1024//1024} MB.')
             path=urlsplit(self.path).path
             if path=='/api/upload':
                 if HOSTED and (shutil.disk_usage(DATA).free<512*1024**2 or len(list(DATA.iterdir()))>=30):
                     raise ValueError('Penyimpanan sementara penuh. Tunggu penghapusan otomatis.')
-                id=uuid.uuid4().hex;folder=DATA/id;folder.mkdir();p=folder/'source'
-                with p.open('wb') as f:
-                    left=n
-                    while left:
-                        chunk=self.rfile.read(min(left,1024*1024))
-                        if not chunk:raise ValueError('Upload tidak lengkap')
-                        f.write(chunk);left-=len(chunk)
+                kind=parse_qs(urlsplit(self.path).query).get('kind',['video'])[0]
+                if kind not in ('video','image'):raise ValueError('Jenis media tidak didukung.')
+                if kind=='image' and n>10*1024**2:raise ValueError('Batas gambar B-roll 10 MB.')
+                id,folder=new_folder(owner,kind);p=folder/'source'
                 try:
+                    with p.open('wb') as f:
+                        left=n
+                        while left:
+                            chunk=self.rfile.read(min(left,1024*1024))
+                            if not chunk:raise ValueError('Upload tidak lengkap.')
+                            f.write(chunk);left-=len(chunk)
                     info=probe(p)
-                    if not any(s['codec_type']=='video' for s in info['streams']):raise ValueError('File bukan video/gambar.')
-                    if HOSTED:
-                        # Allow only ordinary containers and still-image formats, not playlists.
-                        fmt=set(info['format']['format_name'].split(','))
-                        if not fmt.intersection({'mov','mp4','matroska','webm','avi','image2','png_pipe','jpeg_pipe','webp_pipe'}):raise ValueError('Format file tidak didukung.')
-                        if float(info['format'].get('duration',0))>MAX_SECONDS:raise ValueError('Durasi video maksimum 2 menit untuk pilot.')
-                        for stream in info['streams']:
-                            if stream.get('codec_type')=='video' and (int(stream.get('width',0))*int(stream.get('height',0))>3840*2160):raise ValueError('Resolusi maksimum 4K.')
+                    fmt=set(info['format']['format_name'].split(','))
+                    if not fmt.intersection(IMAGE_FORMATS if kind=='image' else VIDEO_FORMATS):
+                        raise ValueError('Format file tidak didukung.')
+                    videos=[v for v in info['streams'] if v.get('codec_type')=='video']
+                    if not videos:raise ValueError('Media tidak memiliki jalur video/gambar.')
+                    if kind=='video':
+                        duration=float(info['format'].get('duration',0))
+                        if not math.isfinite(duration) or not 0<duration<=MAX_SECONDS:raise ValueError(f'Durasi sumber maksimum {MAX_SECONDS} detik.')
+                    for stream in videos:
+                        w,h=int(stream.get('width',0)),int(stream.get('height',0))
+                        if not 0<w<=4096 or not 0<h<=4096 or w*h>3840*2160:raise ValueError('Resolusi sumber maksimum sekitar 4K.')
                 except Exception:
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            req=json.loads(self.rfile.read(n));p=media(req['id'])
-            if path=='/api/analyze':result=analysis(p,req.get('segments',[]),req.get('length',30))
+            if path not in ('/api/analyze','/api/transcribe','/api/export'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
+            req=json.loads(self.rfile.read(n))
+            if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            p=media(req.get('id'),owner)
+            req['segments']=validated_segments(req.get('segments',[]))
+            if path=='/api/analyze':result=analysis(p,req['segments'],req.get('length',30))
             elif path=='/api/transcribe':result={'segments':transcribe(p)}
-            elif path=='/api/export':result=export(p,req)
-            else:return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            else:
+                if not isinstance(req.get('manual',''),str) or len(req.get('manual',''))>2000:raise ValueError('Caption maksimum 2000 karakter.')
+                if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('720','1080'):raise ValueError('Pengaturan ekspor tidak valid.')
+                for key in ('start','end','broll_time','broll_duration'):
+                    if key in req and not math.isfinite(float(req[key])):raise ValueError('Waktu tidak valid.')
+                result=export(p,req,owner)
             self.send_json(200,result)
         except Exception as e:
+            if not isinstance(e,ValueError):LOG.warning('Processing failed: %s',type(e).__name__)
             self.send_json(400,{'error':str(e)[:500] if not HOSTED else ('Pemrosesan gagal. Periksa format, durasi, atau pengaturan.' if not isinstance(e,ValueError) else str(e)[:200])})
         finally:
             PROCESS.release()
