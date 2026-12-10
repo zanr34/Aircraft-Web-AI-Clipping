@@ -48,6 +48,7 @@
   const media = gsap.matchMedia();
   media.add('(prefers-reduced-motion: no-preference)', () => {
     const restores = [];
+    const context = gsap.context(() => {
     try {
       document.querySelectorAll('[data-scroll-title]').forEach(heading => {
         const restore = splitHeading(heading);
@@ -62,18 +63,35 @@
               scrollTrigger: {trigger: heading, start: 'top 95%', once: true}});
         } else {
           // Scroll-linked reveal; moving back up also reverses the animation.
-          gsap.set(words,{yPercent:105,opacity:0});
-          gsap.to(words,
-            {yPercent: 0, opacity: 1, duration: 1, stagger: .24, ease: 'none',
-              scrollTrigger: {trigger: heading, start: 'top 95%', end: 'top 64%', scrub: .35, invalidateOnRefresh: true}});
+          const reveal = gsap.timeline({paused:true});
+          reveal.fromTo(words,{yPercent:105,opacity:0},
+            {yPercent:0,opacity:1,duration:.85,stagger:.18,ease:'none',immediateRender:true});
+          ScrollTrigger.create({trigger:heading,animation:reveal,start:'clamp(top 95%)',end:'clamp(top 62%)',scrub:.3});
         }
       });
+      // Secondary motion stays subtle; links remain visible and usable throughout.
+      document.querySelectorAll('.landing main .grid').forEach(grid => {
+        const cards=Array.from(grid.querySelectorAll(':scope > article'));
+        if (!cards.length) return;
+        gsap.fromTo(cards,{y:14,opacity:.72},{y:0,opacity:1,duration:.55,stagger:.055,ease:'power2.out',
+          scrollTrigger:{trigger:grid,start:'top 92%',once:true}});
+      });
+      const tracks=document.querySelectorAll('.hero .tracks i');
+      if (tracks.length) gsap.fromTo(tracks,{scaleX:.25},{scaleX:1,transformOrigin:'left center',duration:.85,stagger:.12,ease:'power2.out',
+        scrollTrigger:{trigger:'.hero .preview',start:'top 95%',once:true}});
+      const steps=document.querySelectorAll('.workflow li');
+      if (steps.length) gsap.fromTo(steps,{y:10,opacity:.75},{y:0,opacity:1,duration:.5,stagger:.08,ease:'power2.out',
+        scrollTrigger:{trigger:'.workflow',start:'top 95%',once:true}});
+      const progress=document.getElementById('scrollProgress');
+      if (progress) gsap.fromTo(progress,{scaleX:0},{scaleX:1,ease:'none',
+        scrollTrigger:{start:0,end:()=>ScrollTrigger.maxScroll(window),scrub:true}});
       ScrollTrigger.refresh();
     } catch (error) {
       restores.reverse().forEach(restore => restore());
       console.warn('AirCraft motion disabled:', error);
     }
-    // GSAP reverts its own tweens/triggers; restore original accessible markup.
-    return () => restores.reverse().forEach(restore => restore());
+    });
+    // Dispose only the animations owned by this landing page.
+    return () => {context.revert();restores.reverse().forEach(restore => restore());};
   });
 })();

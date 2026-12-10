@@ -39,8 +39,11 @@ jobs:
       - name: Docker build (also run if browser test fails)
         if: success() || failure()
         run: docker build -t aircraft-beta .
-      - run: docker compose --profile setup config --quiet
+      - name: Compose validation
+        if: success() || failure()
+        run: docker compose --profile setup config --quiet
       - name: Smoke test local container
+        if: success() || failure()
         run: |
           trap 'docker compose down -v' EXIT
           docker compose up -d --no-build --no-deps aircraft

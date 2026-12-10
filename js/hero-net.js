@@ -5,24 +5,25 @@
   if (!el) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const compact = matchMedia('(max-width: 700px)');
-  let effect = null, failed = false;
+  let effect = null, failed = false, inRange = true, pageActive = true;
   function destroy() {
     if (effect) {
-      try { effect.destroy(); } catch (_) {}
-      effect = null;
+      const old=effect;effect=null;
+      try { old.destroy(); } catch (_) {}
     }
     el.querySelectorAll('canvas').forEach(canvas => canvas.remove());
     el.style.removeProperty('background');
     el.dataset.net = 'static';
   }
   function start() {
-    if (effect || failed || motion.matches || document.hidden) return;
+    if (effect || failed || motion.matches || document.hidden || !inRange || !pageActive) return;
     if (!window.THREE || !window.VANTA || typeof window.VANTA.NET !== 'function') return;
     try {
       // Check WebGL before creating Vanta's renderer.
       const probe = document.createElement('canvas');
       const gl = probe.getContext('webgl2') || probe.getContext('webgl');
       if (!gl) { failed = true; return; }
+      // Release this temporary probe; the actual Vanta renderer owns its context.
       const lose = gl.getExtension('WEBGL_lose_context');
       if (lose) lose.loseContext();
       const mobile = compact.matches;
@@ -37,20 +38,25 @@
       const canvas = el.querySelector('canvas');
       if (!canvas || !effect || !effect.renderer) throw new Error('No WebGL renderer');
       canvas.setAttribute('aria-hidden','true');
-      canvas.addEventListener('webglcontextlost', () => { failed = true; destroy(); }, {once:true});
+      const ownerEffect=effect;
+      canvas.addEventListener('webglcontextlost', () => { if(effect!==ownerEffect)return;failed = true; destroy(); }, {once:true});
       el.dataset.net = 'active';
     } catch (_) {
       failed = true;
       destroy();
     }
   }
-  function sync() { if (motion.matches || document.hidden) destroy(); else start(); }
+  function sync() { if (motion.matches || document.hidden || !inRange || !pageActive) destroy(); else start(); }
   function resizeMode() { destroy(); sync(); }
   motion.addEventListener('change', sync);
   compact.addEventListener('change', resizeMode);
   document.addEventListener('visibilitychange', sync);
-  window.addEventListener('pagehide', destroy);
-  window.addEventListener('pageshow', sync);
+  window.addEventListener('pagehide', () => {pageActive=false;destroy();});
+  window.addEventListener('pageshow', () => {pageActive=true;sync();});
+  if ('IntersectionObserver' in window) {
+    const observer=new IntersectionObserver(entries=>{inRange=entries[0].isIntersecting;sync();},{rootMargin:'140px 0px'});
+    observer.observe(el);
+  }
   el.dataset.net = 'static';
   sync();
 })();

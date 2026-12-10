@@ -88,3 +88,6 @@ The landing hero uses Vanta NET 0.5.24 with Three.js r134, self-hosted npm asset
 
 ## School deadline demo
 See DEPLOY.md and render.yaml for the restricted free hosting profile (no API key). The GitHub Pages preview workflow publishes only the landing design with clear labels; it is not an online editor. Local Studio remains the full fallback.
+
+## Motion polish
+GSAP section headings use an explicit scroll-linked timeline with clamped trigger bounds. Feature cards, workflow steps and demo timeline bars have restrained entrance animations, plus a page scroll progress indicator. Vanta NET is disposed outside a 140px viewport margin and restarted when visible; reduced motion and no-WebGL retain a static background. Browser tests poll via page.evaluate instead of waitForFunction to preserve strict CSP. Backend, Docker and Compose checks run even if the browser check fails.

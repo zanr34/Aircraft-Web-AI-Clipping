@@ -34,3 +34,12 @@
 @media(max-width:1050px){.landing .hero{grid-template-columns:minmax(0,1fr)}.landing .hero::after{background:linear-gradient(180deg,rgba(7,12,22,.85) 0%,rgba(7,12,22,.72) 42%,rgba(7,12,22,.15) 78%,#070c16 100%)}}
 @media(max-width:600px){.landing .hero-net,.landing .hero::after{inset:0 -8px;border-radius:15px}}
 @media(prefers-reduced-motion:reduce){.landing .hero-net canvas{display:none!important}}
+
+/* Motion polish: composited transforms, no layout animation or extra WebGL scenes. */
+.landing .scroll-progress{position:fixed;inset:0 0 auto;height:3px;z-index:30;pointer-events:none;background:transparent}
+.landing .scroll-progress i{display:block;height:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,#10b981,#75f2c0);box-shadow:0 0 10px #10b98188}
+.landing .hero>.preview{animation:none;transition:transform .35s ease,box-shadow .35s ease}
+.landing .feature-grid article{position:relative;transition:border-color .25s ease,box-shadow .25s ease;background-image:linear-gradient(155deg,#172b3438,transparent 65%)}
+.landing .feature-grid article:first-child{background-image:linear-gradient(140deg,#183d37,#101c29 72%)}
+@media(hover:hover) and (pointer:fine){.landing .feature-grid article:hover{border-color:#397e67;box-shadow:0 14px 36px #02070e66,0 0 22px #10b98112}.landing .hero>.preview:hover{box-shadow:0 30px 70px #0008,0 0 48px #10b98136}}
+@media(prefers-reduced-motion:reduce){.landing .scroll-progress{display:none}.landing .grid article,.landing .workflow li,.landing .hero .tracks i{transform:none!important;opacity:1!important}}
