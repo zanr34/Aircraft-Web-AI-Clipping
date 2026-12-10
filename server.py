@@ -130,6 +130,8 @@ def export(p,req,owner):
     if req.get('quality')=='1080':w,h=int(w*1.5),int(h*1.5)
     style=req.get('template','emerald')
     primary,outline,back,fontsize,bold={'emerald':('&H00A5F277','&H00102316','&H80000000',.045,1),'clean':('&H00FFFFFF','&H00101010','&H80000000',.036,0),'bold':('&H0000DFFF','&H00000000','&H80000000',.057,1)}.get(style,('&H00FFFFFF','&H00000000','&H80000000',.04,1))
+    br=media(req['broll'],owner,'image') if req.get('broll') else None
+    if HOSTED and (shutil.disk_usage(DATA).free<512*1024**2 or len(list(DATA.iterdir()))>=30):raise ValueError('Penyimpanan sementara penuh.')
     job,folder=new_folder(owner,'export')
     ass=folder/'captions.ass'
     margin=round(h*.13);fs=round(min(w,h)*fontsize)
@@ -153,8 +155,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     ass.write_text(head+''.join(f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{ass_text(t)}\n' for a,b,t in cues),encoding='utf-8')
     args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),*INPUT_FLAGS,'-i',str(p)]
     chain=f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[v0]'
-    if req.get('broll'):
-        br=media(req['broll'],owner,'image')
+    if br:
         t=max(0,min(dur,float(req.get('broll_time',0))))
         b=min(dur,t+max(.5,min(15,float(req.get('broll_duration',4)))))
         args+=[*INPUT_FLAGS,'-i',str(br)]
@@ -167,10 +168,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     else: chain+=f';[{label}]null[vout]'
     out=folder/'clip.mp4'
     args+=['-filter_complex',chain,'-map','[vout]','-map','0:a:0?','-t',str(dur),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-movflags','+faststart',str(out)]
-    res=subprocess.run(args,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=1800)
-    if res.returncode:
+    try:
+        res=subprocess.run(args,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=1800)
+        if res.returncode:raise RuntimeError(res.stderr.decode(errors='replace')[-1500:])
+    except Exception:
         shutil.rmtree(folder,ignore_errors=True)
-        raise RuntimeError(res.stderr.decode(errors='replace')[-1500:])
+        raise
     return {'download':'/api/download/'+job,'duration':dur,'width':w,'height':h}
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
@@ -284,10 +287,19 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            if path=='/api/clear-session':
+                deleted=0
+                for folder in DATA.iterdir():
+                    try:
+                        owned_folder(folder.name,owner)
+                        shutil.rmtree(folder)
+                        deleted+=1
+                    except (ValueError,OSError):pass
+                return self.send_json(200,{'deleted':deleted})
             p=media(req.get('id'),owner)
             req['segments']=validated_segments(req.get('segments',[]))
             if path=='/api/analyze':result=analysis(p,req['segments'],req.get('length',30))
