@@ -43,7 +43,7 @@ services:
     networks:
       - inference
     healthcheck:
-      test: ["CMD-SHELL", "ollama show \"${AIRCRAFT_LLM_MODEL}\" >/dev/null 2>&1"]
+      test: ["CMD-SHELL", "ollama show \"$${AIRCRAFT_LLM_MODEL}\" >/dev/null 2>&1"]
       interval: 10s
       timeout: 8s
       retries: 12
@@ -62,7 +62,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        case "${AIRCRAFT_LLM_MODEL}" in
+        case "$${AIRCRAFT_LLM_MODEL}" in
           qwen2.5:1.5b|qwen2.5:3b|qwen2.5:7b) ;;
           *) echo "Unsupported local model"; exit 2 ;;
         esac
@@ -75,10 +75,10 @@ services:
           if [ "$$attempts" -ge 60 ]; then echo "Ollama startup timeout"; exit 1; fi
           sleep 2
         done
-        if ! ollama show "${AIRCRAFT_LLM_MODEL}" >/dev/null 2>&1; then
-          ollama pull "${AIRCRAFT_LLM_MODEL}"
+        if ! ollama show "$${AIRCRAFT_LLM_MODEL}" >/dev/null 2>&1; then
+          ollama pull "$${AIRCRAFT_LLM_MODEL}"
         fi
-        ollama show "${AIRCRAFT_LLM_MODEL}" >/dev/null
+        ollama show "$${AIRCRAFT_LLM_MODEL}" >/dev/null
         echo "Local model ready"
 networks:
   inference:
