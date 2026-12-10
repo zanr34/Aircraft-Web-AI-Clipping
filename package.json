@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "motion:install": "node scripts/install-motion.cjs",
-    "motion:test": "node tests/landing-motion.cjs"
+    "motion:test": "node tests/landing-motion.cjs",
+    "build:hosting": "node scripts/build-hosting.cjs"
   },
   "dependencies": {
     "gsap": "3.13.0",
@@ -13,5 +14,8 @@
   },
   "devDependencies": {
     "playwright": "1.51.1"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

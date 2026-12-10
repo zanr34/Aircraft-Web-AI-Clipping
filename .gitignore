@@ -14,3 +14,7 @@ node_modules/
 js/vendor/
 playwright-report/
 test-results/
+
+preview-dist/
+.vercel/
+.netlify/
