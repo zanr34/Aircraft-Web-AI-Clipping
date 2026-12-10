@@ -185,7 +185,7 @@ class Handler(SimpleHTTPRequestHandler):
         val=cookie.get('aircraft_session')
         if val:
             token=val.value.split('.')
-            if len(token)==3 and re.fullmatch(r'[a-f0-9]{32}',token[0]) and token[1].isdigit() and len(token[1])<=12:
+            if len(token)==3 and re.fullmatch(r'[a-f0-9]{32}',token[0]) and token[1].isascii() and token[1].isdigit() and len(token[1])<=12 and re.fullmatch(r'[a-f0-9]{64}',token[2]):
                 sid,stamp,sig=token
                 expected=hmac.new(SESSION_KEY,(sid+'.'+stamp).encode(),hashlib.sha256).hexdigest()
                 if 0<=time.time()-int(stamp)<SESSION_TTL and hmac.compare_digest(sig,expected):return sid
