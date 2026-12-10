@@ -33,3 +33,6 @@ Studio queues exports in SQLite and polls the owner-scoped job endpoint. A singl
 
 ## Optional provider integrations
 Developer-only, explicit consent for each request. Set AIRCRAFT_YOUTUBE_KEY for YouTube Data API metadata (not media downloading). Set AIRCRAFT_OPENAI_KEY and AIRCRAFT_TEXT_MODEL / AIRCRAFT_IMAGE_MODEL to enable qualitative transcript review and generated B-roll image respectively. No API is active without these variables. Daily local SQLite caps: 20 metadata, 5 text, 2 image requests; failed requests count. Provider billing and eligibility apply; use authorized accounts and do not send personal information. External API calls require live validation. See .env.example for variable names; set actual values in host secrets, not Git. AI feedback is qualitative, not a validated viral forecast.
+
+## Dynamic crop & batch export
+Optional dynamic crop interpolates positions from up to 30 sampled face detections in a clip; falls back to static/center crop if none. It does not identify faces, reliably track individual speakers, or guarantee framing. Batch export renders up to three ranked candidates sequentially, using subtitles, aspect ratio, template and audio settings (not manual caption/B-roll). Preview is approximate.

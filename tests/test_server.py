@@ -53,6 +53,13 @@ class AccountsTests(unittest.TestCase):
             self.assertFalse(accounts.verify(root,'beta_test',password))
 
 
+class CropTests(unittest.TestCase):
+    def test_expression(self):
+        self.assertEqual(server.crop_expression([],'x',.5),'0.5000')
+        expr=server.crop_expression([{'t':0,'x':.2},{'t':1,'x':.8}],'x',.5)
+        self.assertIn('if(lt(t,1.0000)',expr)
+
+
 class MediaTests(unittest.TestCase):
     def test_segments(self):
         self.assertEqual(server.validated_segments([{'start':0,'end':2,'text':'Halo'}])[0]['end'],2)
@@ -143,6 +150,19 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(headers['Content-Type'],'video/mp4')
         self.assertGreater(len(body),1000)
+        status,_,body=self.request('/api/jobs/export',{'id':uid,'start':0,'end':1,'ratio':'9:16','quality':'720','dynamic_crop':True},first)
+        self.assertEqual(status,202,body)
+        job=json.loads(body)['id']
+        self.assertEqual(self.request('/api/jobs/'+job,cookie=second)[0],404)
+        import time
+        for _ in range(60):
+            status,_,body=self.request('/api/jobs/'+job,cookie=first)
+            self.assertEqual(status,200,body)
+            result=json.loads(body)
+            if result['state'] in ('done','failed'):break
+            time.sleep(.5)
+        self.assertEqual(result['state'],'done',result)
+        self.assertEqual(self.request(result['result']['download'],cookie=first)[0],200)
         self.assertEqual(self.request('/api/clear-session',{},second)[0],200)
         self.assertEqual(self.request(download,cookie=first)[0],200)
         self.assertEqual(self.request('/api/clear-session',{},first)[0],200)

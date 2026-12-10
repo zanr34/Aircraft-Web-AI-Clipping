@@ -123,7 +123,7 @@ def analysis(p,segments,length):
         if len(selected)>=5:break
     return {'clips':selected,'duration':d,'method':'Energi audio + kepadatan transkrip & kata hook' if segments else ('Energi audio (heuristik)' if energy else 'Pembagian durasi; skor tidak tersedia')}
 def face_anchor(p,start,end):
-    """Sample a clip for a static, face-aware crop; no identity recognition."""
+    """Sample anonymous face positions for static or interpolated crop."""
     try:
         import cv2
         import numpy as np
@@ -133,9 +133,9 @@ def face_anchor(p,start,end):
     detector=cv2.CascadeClassifier(cv2.data.haarcascades+'haarcascade_frontalface_default.xml')
     if detector.empty():raise RuntimeError('Model deteksi wajah tidak tersedia.')
     duration=end-start
-    fps=min(2.0,12/max(duration,.1))
+    fps=min(2.0,30/max(duration,.1))
     w,h=320,180
-    raw=run(['ffmpeg','-v','error','-ss',str(start),*INPUT_FLAGS,'-i',str(p),'-an','-t',str(duration),'-vf',f'fps={fps},scale={w}:{h},format=gray','-frames:v','12','-f','rawvideo','-pix_fmt','gray','-threads','1','-'],90)
+    raw=run(['ffmpeg','-v','error','-ss',str(start),*INPUT_FLAGS,'-i',str(p),'-an','-t',str(duration),'-vf',f'fps={fps},scale={w}:{h},format=gray','-frames:v','30','-f','rawvideo','-pix_fmt','gray','-threads','1','-'],90)
     coords=[]
     size=w*h
     for off in range(0,len(raw)-size+1,size):
@@ -143,9 +143,26 @@ def face_anchor(p,start,end):
         faces=detector.detectMultiScale(frame,scaleFactor=1.12,minNeighbors=5,minSize=(22,22))
         if len(faces):
             x,y,fw,fh=max(faces,key=lambda item:int(item[2])*int(item[3]))
-            coords.append(((float(x)+float(fw)/2)/w,(float(y)+float(fh)/2)/h))
-    if not coords:return {'x':.5,'y':.5,'samples':0}
-    return {'x':round(float(np.median([p[0] for p in coords])),4),'y':round(float(np.median([p[1] for p in coords])),4),'samples':len(coords)}
+            coords.append((round((off//size)/fps,4),(float(x)+float(fw)/2)/w,(float(y)+float(fh)/2)/h))
+    if not coords:return {'x':.5,'y':.5,'samples':0,'keyframes':[]}
+    points=[]
+    for i,(t,x,y) in enumerate(coords):
+        window=coords[max(0,i-1):i+2]
+        points.append({'t':t,'x':round(float(np.median([p[1] for p in window])),4),'y':round(float(np.median([p[2] for p in window])),4)})
+    return {'x':round(float(np.median([p[1] for p in coords])),4),'y':round(float(np.median([p[2] for p in coords])),4),'samples':len(coords),'keyframes':points}
+
+def crop_expression(points,axis,fallback):
+    """FFmpeg numeric-only piecewise interpolation. No user expressions."""
+    if not points:return f'{fallback:.4f}'
+    result=f"{points[-1][axis]:.4f}"
+    for a,b in reversed(list(zip(points,points[1:]))):
+        t0,t1=a['t'],b['t']
+        if t1<=t0:continue
+        v0,v1=a[axis],b[axis]
+        segment=f'({v0:.4f}+({v1-v0:.4f})*(t-{t0:.4f})/{t1-t0:.4f})'
+        result=f'if(lt(t,{t1:.4f}),{segment},{result})'
+    return f"if(lt(t,{points[0]['t']:.4f}),{points[0][axis]:.4f},{result})"
+
 
 def trim_silence(p,start,end):
     """Suggest trim of quiet beginning/end; never silently remove internal speech."""
@@ -225,7 +242,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),*INPUT_FLAGS,'-i',str(p)]
     cx=float(req.get('crop_x',.5));cy=float(req.get('crop_y',.5))
     if not all(math.isfinite(v) and 0<=v<=1 for v in (cx,cy)):raise ValueError('Posisi crop tidak valid.')
-    chain=f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:x='max(0,min(iw-ow,iw*{cx}-ow/2))':y='max(0,min(ih-oh,ih*{cy}-oh/2))',setsar=1[v0]"
+    points=face_anchor(p,st,en)['keyframes'] if req.get('dynamic_crop') is True else []
+    ex=crop_expression(points,'x',cx);ey=crop_expression(points,'y',cy)
+    chain=f"[0:v]setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:x='max(0,min(iw-ow,iw*({ex})-ow/2))':y='max(0,min(ih-oh,ih*({ey})-oh/2))',setsar=1[v0]"
     if br:
         t=max(0,min(dur,float(req.get('broll_time',0))))
         b=min(dur,t+max(.5,min(15,float(req.get('broll_duration',4)))))
