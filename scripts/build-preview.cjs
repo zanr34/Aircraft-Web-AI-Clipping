@@ -10,6 +10,8 @@ html=html.replace('03 / FITUR &amp; ALUR KERJA','03 / FITUR &amp; ALUR KERJA');
 html=html.replace('<h2 data-scroll-title>Perangkat kreatif dalam satu studio.</h2>','<h2 data-scroll-title>Perangkat kreatif dalam satu studio.</h2><p class="muted">Fitur di bawah mencakup pengembangan backend AirCraft. Coba editor browser untuk trim, rasio, caption manual dan ekspor langsung; AI otomatis belum aktif pada hosting ini.</p>');
 html=html.replace('Unggah video lokal, cari highlight, tinjau klip, sesuaikan caption, lalu ekspor MP4.','Pilih video atau gunakan contoh, tentukan rentang klip, tambahkan caption, lalu ekspor langsung melalui browser.');
 html=html.replace('Analisis dan ekspor berjalan melalui server Python. Pada hosting, video dikirim ke server dan disimpan sementara; jangan unggah media sensitif. Hanya unggah konten yang kamu miliki atau punya izin untuk gunakan. Whisper membutuhkan paket dan model. Skor, hook, rekomendasi B-roll dan preset adalah heuristik; belum merupakan model generatif atau prediksi viral yang teruji.','Browser Studio dapat digunakan tanpa akun: video tetap di perangkat dan ekspor menggunakan kemampuan browser. Fitur AI otomatis berbasis Python, Whisper, OpenCV dan FFmpeg memerlukan backend yang belum tersedia pada hosting ini. Hanya gunakan video yang kamu miliki atau punya izin untuk gunakan.');
+const version=(process.env.GITHUB_SHA||'local').slice(0,12);
+html=html.replace(/(src|href)="((?:js|css)\/[^"]+\.(?:js|css))"/g,(_,attr,url)=>attr+'="'+url+'?v='+version+'"');
 fs.writeFileSync(path.join(out,'index.html'),html);
 fs.copyFileSync(path.join(root,'browser-studio.html'),path.join(out,'browser-studio.html'));
 fs.cpSync(path.join(root,'css'),path.join(out,'css'),{recursive:true});

@@ -48,6 +48,7 @@
   const media = gsap.matchMedia();
   media.add('(prefers-reduced-motion: no-preference)', () => {
     const restores = [];
+    const mobile = window.matchMedia('(max-width: 700px)').matches;
     const context = gsap.context(() => {
     try {
       document.querySelectorAll('[data-scroll-title]').forEach(heading => {
@@ -65,23 +66,28 @@
           // Scroll-linked reveal; moving back up also reverses the animation.
           const reveal = gsap.timeline({paused:true});
           reveal.fromTo(words,{yPercent:105,opacity:0},
-            {yPercent:0,opacity:1,duration:.85,stagger:.18,ease:'none',immediateRender:true});
-          ScrollTrigger.create({trigger:heading,animation:reveal,start:'clamp(top 95%)',end:'clamp(top 62%)',scrub:.3});
+            {yPercent:0,opacity:1,duration:.65,stagger:.28,ease:'none',immediateRender:true});
+          ScrollTrigger.create({trigger:heading,animation:reveal,start:mobile?'clamp(top 88%)':'clamp(top 90%)',end:'clamp(top 56%)',scrub:.4});
         }
       });
-      // Secondary motion stays subtle; links remain visible and usable throughout.
-      document.querySelectorAll('.landing main .grid').forEach(grid => {
-        const cards=Array.from(grid.querySelectorAll(':scope > article'));
-        if (!cards.length) return;
-        gsap.fromTo(cards,{y:14,opacity:.72},{y:0,opacity:1,duration:.55,stagger:.055,ease:'power2.out',
-          scrollTrigger:{trigger:grid,start:'top 92%',once:true}});
+      // Animate each content block at its own viewport position, not the entire grid.
+      const blocks=document.querySelectorAll('.landing main .grid > article,.landing .workflow > li,.landing main > section:not(.hero) > p,.landing main > section:not(.hero) > a.button,.landing .hero-copy > p,.landing .hero-copy > .actions,.landing footer > *');
+      blocks.forEach(el=>{
+        const card=el.matches('article,.workflow > li');
+        const animation=gsap.timeline({paused:true});
+        animation.fromTo(el,{y:card?36:22,opacity:card?.16:.25,scale:card?.98:1},
+          {y:0,opacity:1,scale:1,duration:1,ease:'power2.out',immediateRender:true});
+        ScrollTrigger.create({trigger:el,animation,start:'clamp(top 94%)',end:'clamp(top 65%)',scrub:.35});
       });
-      const tracks=document.querySelectorAll('.hero .tracks i');
-      if (tracks.length) gsap.fromTo(tracks,{scaleX:.25},{scaleX:1,transformOrigin:'left center',duration:.85,stagger:.12,ease:'power2.out',
-        scrollTrigger:{trigger:'.hero .preview',start:'top 95%',once:true}});
-      const steps=document.querySelectorAll('.workflow li');
-      if (steps.length) gsap.fromTo(steps,{y:10,opacity:.75},{y:0,opacity:1,duration:.5,stagger:.08,ease:'power2.out',
-        scrollTrigger:{trigger:'.workflow',start:'top 95%',once:true}});
+      // Preview container preserves its existing 3D rotation; animate the inner UI.
+      document.querySelectorAll('.hero .preview-head,.hero .mock-toolbar,.hero .mini-panel,.hero .mini-video,.hero .tracks > div').forEach(el=>{
+        gsap.fromTo(el,{y:18,opacity:.25},{y:0,opacity:1,duration:.8,ease:'power2.out',
+          scrollTrigger:{trigger:el,start:'clamp(top 94%)',end:'clamp(top 68%)',scrub:.3}});
+      });
+      document.querySelectorAll('.hero .tracks i').forEach(el=>{
+        gsap.fromTo(el,{scaleX:.2},{scaleX:1,transformOrigin:'left center',ease:'none',
+          scrollTrigger:{trigger:el,start:'clamp(top 95%)',end:'clamp(top 65%)',scrub:.3}});
+      });
       const progress=document.getElementById('scrollProgress');
       if (progress) gsap.fromTo(progress,{scaleX:0},{scaleX:1,ease:'none',
         scrollTrigger:{start:0,end:()=>ScrollTrigger.maxScroll(window),scrub:true}});

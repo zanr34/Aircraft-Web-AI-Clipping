@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const url='http://127.0.0.1:8765/';
+const url=process.env.AIRCRAFT_MOTION_TEST_URL||'http://127.0.0.1:8765/';
 // Avoid waitForFunction's eval-based polling: production CSP intentionally blocks unsafe-eval.
 async function eventually(page,fn,label,timeout=12000){
   const end=Date.now()+timeout;
@@ -66,6 +66,13 @@ async function eventually(page,fn,label,timeout=12000){
     await mobile.goto(url,{waitUntil:'load'});
     await eventually(mobile,()=>!!document.querySelector('.hero h1 .motion-word'),'mobile headings');
     assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2));
+    const late=mobile.locator('#features article').last();
+    await eventually(mobile,()=>{const el=document.querySelector('#features article:last-child');const st=ScrollTrigger.getAll().find(t=>t.trigger===el);return !!st&&st.progress===0&&Number(getComputedStyle(el).opacity)<.3;},'independent mobile card before scroll');
+    await late.evaluate(e=>{const st=ScrollTrigger.getAll().find(t=>t.trigger===e);window.scrollTo({top:(st.start+st.end)/2,behavior:'instant'});});
+    await eventually(mobile,()=>{const el=document.querySelector('#features article:last-child');const st=ScrollTrigger.getAll().find(t=>t.trigger===el);const p=Number(getComputedStyle(el).opacity);return st.progress>.25&&st.progress<.75&&p>.3&&p<.99;},'mobile card mid reveal');
+    await late.evaluate(e=>{const st=ScrollTrigger.getAll().find(t=>t.trigger===e);window.scrollTo({top:st.end+8,behavior:'instant'});});
+    await eventually(mobile,()=>Number(getComputedStyle(document.querySelector('#features article:last-child')).opacity)>.98,'mobile card fully revealed');
+    assert.ok(await mobile.evaluate(()=>getComputedStyle(document.body,'::after').backgroundImage.includes('radial-gradient')));
     console.log('Landing motion smoke tests passed.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

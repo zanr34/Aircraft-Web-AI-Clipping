@@ -94,3 +94,6 @@ GSAP section headings use an explicit scroll-linked timeline with clamped trigge
 
 ## Public Browser Studio
 GitHub Pages now includes a standalone browser editor (no server calls). Open Studio from the landing page to load your video or the synthetic sample, trim up to 30 seconds, choose aspect ratio, add manual captions and export using MediaRecorder. Audio uses Web Audio. Browser codec support varies; no AI inference on Pages. The Pages workflow generates the original sample, verifies real export via Chromium, and deploys on relevant main pushes. This does not replace the full Python Studio.
+
+## Cosmic full-page motion
+Every feature/problem/technology card, section copy, label, CTA, workflow step, preview element and footer entry gets its own scroll reveal. Headings retain per-word GSAP reveal; Vanta NET remains unchanged. A CSS-only fixed starfield and nebula add space depth without a second WebGL canvas. Pages tests include mobile mid-scroll reveal and use VP8/Opus sample media for Chromium compatibility.

@@ -43,3 +43,28 @@
 .landing .feature-grid article:first-child{background-image:linear-gradient(140deg,#183d37,#101c29 72%)}
 @media(hover:hover) and (pointer:fine){.landing .feature-grid article:hover{border-color:#397e67;box-shadow:0 14px 36px #02070e66,0 0 22px #10b98112}.landing .hero>.preview:hover{box-shadow:0 30px 70px #0008,0 0 48px #10b98136}}
 @media(prefers-reduced-motion:reduce){.landing .scroll-progress{display:none}.landing .grid article,.landing .workflow li,.landing .hero .tracks i{transform:none!important;opacity:1!important}}
+
+/* Cosmic Emerald — static procedural stars and nebula, no extra animation library.
+   A single fixed background avoids repainting a giant scrolling canvas. */
+body.landing{position:relative;isolation:isolate;background:#070c16}
+body.landing::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:
+ radial-gradient(ellipse at 77% 17%,#105f5140,transparent 43%),
+ radial-gradient(ellipse at 14% 42%,#52418a33,transparent 50%),
+ radial-gradient(ellipse at 80% 78%,#173e6260,transparent 52%),
+ radial-gradient(ellipse at 13% 95%,#0c51403b,transparent 45%),
+ linear-gradient(155deg,#070b17,#09141e 50%,#080b19)}
+body.landing::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.72;background-image:
+ radial-gradient(circle,#d7eafa9c 0 1px,transparent 1.5px),
+ radial-gradient(circle,#8af7d2aa 0 .8px,transparent 1.4px),
+ radial-gradient(circle,#a4a7e866 0 .65px,transparent 1.2px),
+ radial-gradient(circle,#f6faffb0 0 1.1px,transparent 1.7px);
+ background-size:173px 211px,227px 269px,97px 137px,359px 307px;
+ background-position:23px 67px,81px 23px,7px 51px,121px 155px}
+.landing main>section:not(.hero){position:relative}
+.landing .grid > article{transform-origin:center top;backface-visibility:hidden;background-color:#101c29ed}
+.landing .hero-net{background:radial-gradient(ellipse at 78% 42%,#13514b,#101827 55%,#070c16 90%)}
+.landing .hero::after{background:linear-gradient(90deg,#070c16de 0%,#070c16b0 35%,#070c1622 80%),linear-gradient(0deg,#070c16 0%,transparent 20%,transparent 87%,#070c16 100%)}
+@media(max-width:700px){body.landing::after{opacity:.56}.landing .hero::after{background:linear-gradient(180deg,#070c16c9 0%,#070c1685 48%,#070c1622 78%,#070c16 100%)}}
+@media(prefers-reduced-motion:reduce){.landing main p,.landing main .actions,.landing main a.button,.landing footer>*,
+.landing .hero .preview-head,.landing .hero .mock-toolbar,.landing .hero .mini-panel,.landing .hero .mini-video,.landing .hero .tracks>div{transform:none!important;opacity:1!important}}
+.landing a.button:focus-visible,.landing .actions:focus-within{opacity:1!important;transform:none!important}
