@@ -12,3 +12,5 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 #adminPanel{grid-template-columns:1fr 1fr 1fr 1fr;align-items:start}#adminPanel input{width:100%;background:#0a131b;color:var(--ink);border:1px solid #3a5157;border-radius:6px;padding:9px}.tester-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}#testerSecret{overflow-wrap:anywhere}@media(max-width:900px){#adminPanel{grid-template-columns:1fr 1fr}}@media(max-width:600px){#adminPanel{grid-template-columns:1fr}}
+
+#integrationsPanel{max-width:1600px;margin:12px auto;padding:16px}#integrationsPanel label{display:block;margin:8px 0}#youtubeUrl{background:#0a131b;color:var(--ink);border:1px solid #3a5157;border-radius:6px;padding:9px;width:min(100%,600px)}#providerResult{white-space:pre-wrap;overflow-wrap:anywhere}

@@ -44,7 +44,7 @@ $('export').onclick=()=>task(async()=>{if(!(end>start)||!config||end-start>confi
 $('reframe').onclick=()=>task(async()=>{status('Mendeteksi posisi wajah dalam klip…');const r=await api('reframe',{id,start,end});applyCrop(r.x,r.y);status(r.samples?`Crop wajah statis dari ${r.samples} sampel. Tinjau hasil ekspor.`:'Wajah tidak terdeteksi; crop tengah digunakan.');});
 $('centerCrop').onclick=()=>applyCrop(.5,.5);
 $('trimSilence').onclick=()=>task(async()=>{status('Menganalisis bagian audio yang hening…');const r=await api('trim-silence',{id,start,end});if(r.changed){start=r.start;end=r.end;clearScore();v.currentTime=start;update();status('Rentang diperpendek pada awal/akhir yang hening. Tinjau sebelum ekspor.');}else status('Tidak ditemukan bagian hening di tepi klip yang bisa dipotong.');});
-fetch('/api/health',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Server tidak tersedia');return r.json()}).then(j=>{if(!j.ffmpeg)throw Error('FFmpeg tidak ditemukan');config=j;$('adminPanel').hidden=!(j.hosted&&j.role==='developer');$('roleLabel').textContent=j.role==='developer'?'Developer':'Penguji';if(j.hosted&&j.role==='developer')refreshTesters().catch(e=>status(e.message));$('health').textContent=`FFMPEG READY · WHISPER ${j.model_loaded?'LOADED':j.whisper?'INSTALLED':'NOT INSTALLED'}`;$('sessionMode').textContent=j.hosted?'Pilot online · sesi browser terpisah':'Studio lokal';$('filename').textContent=`Pilih video dari perangkat (maks. ${j.max_upload_mb} MB, ${Math.round(j.max_seconds/60)} menit).`;$('limits').textContent=j.hosted?`Pilot terbatas: media diunggah ke server, maks. ${j.max_export} detik per ekspor. Sesi dan penyimpanan sementara sekitar 2 jam. Jangan unggah konten sensitif.`:`Mode lokal: media diproses di perangkat ini. Ekspor maks. ${j.max_export/60} menit.`;for(const opt of $('length').options)opt.disabled=Number(opt.value)>j.max_export;if(j.hosted)$('length').value='30';controls();}).catch(e=>{$('health').textContent='SERVER OFFLINE';status(e.message+'. Muat ulang halaman setelah server tersedia.');controls();});
+fetch('/api/health',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Server tidak tersedia');return r.json()}).then(j=>{if(!j.ffmpeg)throw Error('FFmpeg tidak ditemukan');config=j;$('integrationsPanel').hidden=j.role!=='developer';for(const key of ['youtube','text','image'])$('provider'+key).disabled=!j.integrations?.[key];$('adminPanel').hidden=!(j.hosted&&j.role==='developer');$('roleLabel').textContent=j.role==='developer'?'Developer':'Penguji';if(j.hosted&&j.role==='developer')refreshTesters().catch(e=>status(e.message));$('health').textContent=`FFMPEG READY · WHISPER ${j.model_loaded?'LOADED':j.whisper?'INSTALLED':'NOT INSTALLED'}`;$('sessionMode').textContent=j.hosted?'Pilot online · sesi browser terpisah':'Studio lokal';$('filename').textContent=`Pilih video dari perangkat (maks. ${j.max_upload_mb} MB, ${Math.round(j.max_seconds/60)} menit).`;$('limits').textContent=j.hosted?`Pilot terbatas: media diunggah ke server, maks. ${j.max_export} detik per ekspor. Sesi dan penyimpanan sementara sekitar 2 jam. Jangan unggah konten sensitif.`:`Mode lokal: media diproses di perangkat ini. Ekspor maks. ${j.max_export/60} menit.`;for(const opt of $('length').options)opt.disabled=Number(opt.value)>j.max_export;if(j.hosted)$('length').value='30';controls();}).catch(e=>{$('health').textContent='SERVER OFFLINE';status(e.message+'. Muat ulang halaman setelah server tersedia.');controls();});
 controls();
 
 $('resetProject').onclick=()=>{if(confirm('Hapus seluruh media dan hasil render dari sesi browser ini, lalu mulai proyek baru? Simpan hasil penting terlebih dahulu.'))task(async()=>{await api('clear-session',{});location.reload();});};
@@ -106,3 +106,21 @@ $('loadProject').onchange=async e=>{
     v.currentTime=start;renderSegments();status('Proyek dipulihkan. Tambahkan ulang file B-roll bila diperlukan.');
   }catch(e){status('Gagal membuka proyek: '+e.message);}
 };
+
+$('provideryoutube').onclick=()=>task(async()=>{
+  if(!confirm('Kirim ID video ke YouTube Data API? Integrasi hanya mengambil metadata, bukan file video.'))return;
+  const r=await api('integrations/youtube',{url:$('youtubeUrl').value,consent:true});
+  $('providerResult').textContent=r.title+' · '+r.channel+' · '+r.duration+' — unggah salinan video yang kamu miliki/diizinkan untuk edit.';
+});
+$('providertext').onclick=()=>task(async()=>{
+  const text=clipText();if(!text)throw Error('Tambahkan transkrip atau caption.');
+  if(!confirm('Kirim teks klip ke penyedia AI eksternal? Jangan sertakan data pribadi. Pemakaian API dapat dikenai biaya.'))return;
+  const r=await api('integrations/text',{text:text.slice(0,8000),consent:true});$('providerResult').textContent=r.text;
+});
+$('providerimage').onclick=()=>task(async()=>{
+  if(!id)throw Error('Pilih video terlebih dahulu.');
+  if(!confirm('Kirim prompt ke penyedia gambar AI? Pemakaian API dapat dikenai biaya.'))return;
+  const r=await api('integrations/image',{prompt:$('brollPrompt').value.trim(),consent:true});
+  if(brUrl?.startsWith('blob:'))URL.revokeObjectURL(brUrl);
+  brId=r.id;brUrl=r.url;$('brollPreview').src=r.url;$('brollName').textContent='B-roll AI';update();status('B-roll AI dibuat; tinjau sebelum ekspor.');
+});

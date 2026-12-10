@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, parse_qs
 from http.cookies import SimpleCookie
 import accounts
 import jobs
+import integrations
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
 DATA.mkdir(parents=True,exist_ok=True)
@@ -321,10 +322,20 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/css/style.css','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
         if path=='/api/admin/testers':
             if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
             return self.send_json(200,{'testers':accounts.list_testers(DATA)})
+        if path.startswith('/api/generated/'):
+            owner=self.session()
+            if not owner:return self.send_error(404)
+            try:
+                p=media(path.rsplit('/',1)[-1],owner,'image')
+                if not (p.parent/'generated').is_file():return self.send_error(404)
+                with p.open('rb') as f:
+                    self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(p.stat().st_size));self.end_headers();shutil.copyfileobj(f,self.wfile)
+                return
+            except (ValueError,OSError):return self.send_error(404)
         if path.startswith('/api/jobs/'):
             owner=self.session()
             jid=path.rsplit('/',1)[-1]
@@ -402,10 +413,26 @@ class Handler(SimpleHTTPRequestHandler):
                     shutil.rmtree(folder,ignore_errors=True);raise
                 return self.send_json(200,{'id':id})
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
-            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
+            if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
+            if path.startswith('/api/integrations/'):
+                if self.role!='developer':return self.send_json(403,{'error':'Integrasi hanya untuk developer.'})
+                if req.get('consent') is not True:raise ValueError('Persetujuan pengiriman ke penyedia eksternal diperlukan.')
+                if path.endswith('/youtube'):return self.send_json(200,integrations.youtube(DATA,req.get('url')))
+                if path.endswith('/text'):return self.send_json(200,{'text':integrations.ai_text(DATA,req.get('text'))})
+                if HOSTED and (shutil.disk_usage(DATA).free<512*1024**2 or len(list(DATA.iterdir()))>=30):raise ValueError('Penyimpanan sementara penuh.')
+                data=integrations.ai_image(DATA,req.get('prompt'))
+                iid,folder=new_folder(owner,'image')
+                try:
+                    (folder/'source').write_bytes(data)
+                    info=probe(folder/'source')
+                    if 'png_pipe' not in info['format']['format_name'].split(','):raise ValueError('Gambar tidak valid.')
+                    (folder/'generated').touch()
+                except Exception:
+                    shutil.rmtree(folder,ignore_errors=True);raise
+                return self.send_json(200,{'id':iid,'url':'/api/generated/'+iid})
             if path.startswith('/api/admin/'):
                 if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
                 name=req.get('username')

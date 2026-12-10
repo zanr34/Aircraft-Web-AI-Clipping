@@ -13,6 +13,19 @@ from unittest.mock import patch
 import server
 import accounts
 import jobs
+import integrations
+
+
+class ProviderTests(unittest.TestCase):
+    def test_youtube_allowlist(self):
+        self.assertEqual(integrations.youtube_id('https://youtu.be/abcdefghijk'),'abcdefghijk')
+        self.assertEqual(integrations.youtube_id('https://www.youtube.com/watch?v=abcdefghijk'),'abcdefghijk')
+        for url in ('https://evil.example/watch?v=abcdefghijk','http://youtu.be/abcdefghijk','https://youtu.be@evil.example/abcdefghijk'):
+            with self.assertRaises(ValueError):integrations.youtube_id(url)
+    def test_quota(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            integrations.quota(Path(tmp),'test',1)
+            with self.assertRaises(ValueError):integrations.quota(Path(tmp),'test',1)
 
 
 class QueueTests(unittest.TestCase):
