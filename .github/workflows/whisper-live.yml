@@ -1,0 +1,29 @@
+name: Live Whisper inference check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/whisper-live.yml'
+      - 'tests/whisper-live.cjs'
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare original synthetic speech
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+          espeak-ng -v en-us -s 135 -w /tmp/aircraft-speech.wav "Hello. This is a video caption test."
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=320x180:rate=24" -i /tmp/aircraft-speech.wav -shortest -c:v libvpx -b:v 200k -c:a libopus /tmp/aircraft-speech.webm
+      - name: Run actual model on deployed website
+        run: node tests/whisper-live.cjs
