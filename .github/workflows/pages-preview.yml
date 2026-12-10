@@ -33,6 +33,13 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock && npm run motion:install
       - uses: actions/configure-pages@v5
       - run: node scripts/build-preview.cjs
+      - name: Install pinned browser AI runtime
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund --no-package-lock @huggingface/transformers@3.8.1
+          node scripts/install-browser-ai.cjs
+          node tests/browser-intelligence.cjs
+          node --check js/browser-studio.js
+          node --input-type=module --check < js/whisper-worker.js
       - name: Generate original synthetic demo media
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
