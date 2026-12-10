@@ -74,3 +74,40 @@ body.landing::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:
 .landing .hero-copy .lead{color:#c5d3df}
 .landing .hero-copy .actions{opacity:1!important}
 .landing .hero-copy .actions:focus-within{transform:none!important}
+
+
+/* Studio Pro: restrained cinematic surfaces, editorial hierarchy, accessible controls. */
+:root{--obsidian:#080b10;--navy:#141b23;--panel:#141b23;--line:#34404a;--ink:#f1f5f9;--muted:#b0bdc9;--mint:#6ee7b7;--emerald:#10b981}
+body{font-size:16px;line-height:1.6}
+body.landing::after{opacity:.24}
+body.landing::before{background:radial-gradient(ellipse at 78% 12%,#123b36 0%,transparent 38%),radial-gradient(ellipse at 12% 55%,#25223d55,transparent 45%),#080b10}
+.landing .nav{background:#080b10f5;backdrop-filter:none;padding-block:14px}
+.nav nav a,.button,button,select{min-height:44px}
+.nav nav a,.button{display:inline-flex;align-items:center;justify-content:center}
+.button,button{border-radius:6px}
+.landing main{max-width:1320px}
+.landing main>section{padding-block:clamp(48px,7vw,96px)}
+.landing .hero{min-height:640px;gap:clamp(24px,4vw,64px)}
+.landing .hero h1{font-size:clamp(42px,5.6vw,82px);font-weight:750;letter-spacing:-.065em}
+.landing .hero-copy .lead{font-size:18px;line-height:1.65}
+.landing .hero-net{opacity:.65}
+.landing .hero>.preview{background:#141b23;border:1px solid #52615f;border-radius:10px;box-shadow:12px 18px 0 -8px #273b37,24px 42px 65px #0009;padding:14px}
+.landing .mini-video{background:radial-gradient(ellipse at 50% 30%,#31554e,#111922 65%);min-height:240px}
+.landing .mini-panel{background:#0d131b}
+.landing .feature-grid{gap:0;border-top:1px solid var(--line)}
+.landing .feature-grid article,.landing .feature-grid article:first-child{grid-column:auto;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;background-image:none;padding:26px 22px}
+.landing .feature-grid article:hover{background:#141b23;box-shadow:none}
+.landing .feature-grid article h3{font-size:20px;letter-spacing:-.025em}
+.landing .feature-grid .tag{background:transparent;border-color:#43554e}
+.landing #problem article,.landing #technology article{border-radius:6px;background:#141b23}
+.landing .cta{border-radius:10px;background:#141b23}
+.studio .panel,.studio .project-strip{border-radius:8px;background:#141b23;box-shadow:none}
+.studio .stage,.studio .browser-preview{background:#0b1016}
+.studio button,.studio select,.studio input[type=number]{min-height:44px}
+.studio .trackbar{border-radius:3px;background:#0b1016}
+.studio .eyebrow{letter-spacing:.12em}
+:focus-visible{outline:2px solid #6ee7b7;outline-offset:3px}
+@media(min-width:1051px) and (hover:hover) and (pointer:fine){.landing .hero>.preview{transform:perspective(1400px) rotateY(-9deg) rotateX(4deg)}.landing .hero>.preview:hover{transform:perspective(1400px) rotateY(-2deg) rotateX(1deg)}}
+@media(max-width:1050px){.landing .hero{min-height:0}.landing .hero>.preview{transform:none;box-shadow:0 18px 40px #0007}}
+@media(max-width:600px){.landing .hero h1{font-size:clamp(36px,9vw,44px)}.landing .mini-video{min-height:160px}.landing .feature-grid article{padding:22px 4px}.nav nav{gap:8px}.landing .hero>.preview{padding:8px}}
+@media(prefers-reduced-motion:reduce){.landing .hero>.preview,.landing .hero>.preview:hover{transform:none!important;transition:none!important}}
