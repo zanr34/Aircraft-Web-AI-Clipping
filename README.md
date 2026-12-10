@@ -91,3 +91,6 @@ See DEPLOY.md and render.yaml for the restricted free hosting profile (no API ke
 
 ## Motion polish
 GSAP section headings use an explicit scroll-linked timeline with clamped trigger bounds. Feature cards, workflow steps and demo timeline bars have restrained entrance animations, plus a page scroll progress indicator. Vanta NET is disposed outside a 140px viewport margin and restarted when visible; reduced motion and no-WebGL retain a static background. Browser tests poll via page.evaluate instead of waitForFunction to preserve strict CSP. Backend, Docker and Compose checks run even if the browser check fails.
+
+## Public Browser Studio
+GitHub Pages now includes a standalone browser editor (no server calls). Open Studio from the landing page to load your video or the synthetic sample, trim up to 30 seconds, choose aspect ratio, add manual captions and export using MediaRecorder. Audio uses Web Audio. Browser codec support varies; no AI inference on Pages. The Pages workflow generates the original sample, verifies real export via Chromium, and deploys on relevant main pushes. This does not replace the full Python Studio.
