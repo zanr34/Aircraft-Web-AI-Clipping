@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +20,7 @@ jobs:
       - run: python -m py_compile server.py
       - run: node --check js/studio.js
       - run: node --check js/landing-motion.js
+      - run: node --check js/hero-net.js
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock && npm run motion:install
       - run: npx playwright install --with-deps chromium
       - name: Landing scroll animation browser test

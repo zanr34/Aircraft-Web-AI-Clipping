@@ -1,6 +1,6 @@
 @echo off
 cd /d "%~dp0"
-if not exist js\vendor\gsap.min.js (
+if not exist js\vendor\vanta.net.min.js (
   where npm >nul 2>nul
   if not errorlevel 1 (
     call npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock

@@ -1,7 +1,7 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 (async () => {
-  const browser = await chromium.launch({headless:true});
+  const browser = await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   try {
     const page = await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'no-preference'});
     const errors=[];
@@ -18,15 +18,24 @@ const assert = require('node:assert/strict');
     await section.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('#technology h2 .motion-word')).every(e=>Number(getComputedStyle(e).opacity)>.98));
     assert.equal(errors.length,0,errors.join('\n'));
+    assert.ok(await page.evaluate(()=>window.THREE && typeof window.VANTA?.NET==='function'));
+    await page.waitForFunction(()=>document.querySelector('#heroNet').dataset.net==='active');
+    assert.equal(await page.locator('#heroNet canvas').count(),1);
+    assert.equal(await page.locator('#heroNet').getAttribute('aria-hidden'),'true');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>document.querySelector('#heroNet').dataset.net==='static');
+    assert.equal(await page.locator('#heroNet canvas').count(),0);
     const reduced=await browser.newPage({reducedMotion:'reduce'});
     await reduced.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
     assert.equal(await reduced.locator('.motion-word').count(),0);
+    assert.equal(await reduced.locator('#heroNet canvas').count(),0);
     assert.match(await reduced.locator('h1').innerText(),/Klip terbaik/);
     const fallback=await browser.newPage();
     await fallback.route('**/js/vendor/**',r=>r.abort());
     await fallback.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
     assert.equal(await fallback.locator('.motion-word').count(),0);
     assert.ok(await fallback.locator('h1').isVisible());
+    assert.equal(await fallback.locator('#heroNet canvas').count(),0);
     const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await mobile.goto('http://127.0.0.1:8765/',{waitUntil:'load'});
     await mobile.waitForFunction(()=>document.querySelector('.hero h1 .motion-word'));

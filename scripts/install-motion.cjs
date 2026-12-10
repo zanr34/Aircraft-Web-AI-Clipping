@@ -7,4 +7,6 @@ fs.mkdirSync(dest, {recursive:true});
 for (const name of ['gsap.min.js', 'ScrollTrigger.min.js']) {
   fs.copyFileSync(path.join(source, name), path.join(dest, name));
 }
-console.log('GSAP and ScrollTrigger installed locally.');
+fs.copyFileSync(path.join(root, 'node_modules', 'three', 'build', 'three.min.js'), path.join(dest, 'three.min.js'));
+fs.copyFileSync(path.join(root, 'node_modules', 'vanta', 'dist', 'vanta.net.min.js'), path.join(dest, 'vanta.net.min.js'));
+console.log('GSAP, ScrollTrigger, Three.js and Vanta NET installed locally.');

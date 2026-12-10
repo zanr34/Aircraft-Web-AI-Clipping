@@ -348,7 +348,7 @@ class Handler(SimpleHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/healthz':
             return self.send_json(200,{'status':'ok'})
-        if path not in ('/','/index.html','/css/style.css','/js/landing-motion.js','/js/vendor/gsap.min.js','/js/vendor/ScrollTrigger.min.js','/healthz') and not self.authorized():return
+        if path not in ('/','/index.html','/css/style.css','/js/landing-motion.js','/js/vendor/gsap.min.js','/js/vendor/ScrollTrigger.min.js','/js/vendor/three.min.js','/js/vendor/vanta.net.min.js','/js/hero-net.js','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
             return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'llm':local_llm.status() if self.role=='developer' else {'configured':False},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
@@ -382,7 +382,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(200);self.send_header('Content-Type','video/mp4');self.send_header('Content-Disposition','attachment; filename="AirCraft-clip.mp4"');self.send_header('Content-Length',str(p.stat().st_size));self.end_headers()
             with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)
             return
-        if path not in ('/','/index.html','/studio.html','/css/style.css','/js/studio.js','/js/landing-motion.js','/js/vendor/gsap.min.js','/js/vendor/ScrollTrigger.min.js'):return self.send_error(404)
+        if path not in ('/','/index.html','/studio.html','/css/style.css','/js/studio.js','/js/landing-motion.js','/js/vendor/gsap.min.js','/js/vendor/ScrollTrigger.min.js','/js/vendor/three.min.js','/js/vendor/vanta.net.min.js','/js/hero-net.js'):return self.send_error(404)
         super().do_GET()
     def do_POST(self):
         if not self.local_host_ok():return
