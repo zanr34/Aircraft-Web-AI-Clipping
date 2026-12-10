@@ -1,11 +1,6 @@
 name: Live Whisper inference check
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/whisper-live.yml'
-      - 'tests/whisper-live.cjs'
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const url='https://zanr34.github.io/Aircraft-Web-AI-Clipping/browser-studio.html';
+const url=process.env.AIRCRAFT_WHISPER_TEST_URL||'https://zanr34.github.io/Aircraft-Web-AI-Clipping/browser-studio.html';
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{

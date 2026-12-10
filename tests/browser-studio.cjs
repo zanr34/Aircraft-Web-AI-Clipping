@@ -30,6 +30,10 @@ const assert=require('node:assert/strict');
   assert.match(d.suggestedFilename(),/^AirCraft-clip\.(mp4|webm)$/);
   assert.equal(await d.failure(),null);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.locator('#sample').click();
+  await page.waitForFunction(()=>!document.getElementById('autoClip').disabled);
+  assert.equal(await page.locator('#graphicPreview').isVisible(),false,'new source clears old B-roll');
+  assert.equal(await page.locator('#candidates button').count(),0);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('Browser Studio: internal navigation, sample load, caption, real export and download passed.');
  }finally{await browser.close();}
