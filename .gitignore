@@ -1,0 +1,11 @@
+workspace_data/
+model_cache/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+*.mp4
+*.mov
+*.webm
