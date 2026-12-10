@@ -25,3 +25,6 @@ The root render.yaml Blueprint uses only a free Docker web service, generates a 
 Alternative public landing-only preview: in GitHub Settings > Pages choose GitHub Actions, then run 'Publish landing preview' manually. This preview explicitly points to local Studio instructions rather than pretending the backend works on Pages. It does not host Python or FFmpeg.
 
 Update: GitHub Pages includes a functional browser-only Studio, with local file processing and MediaRecorder export; no backend AI. Public preview links remain within the website. The Pages workflow now runs on relevant main pushes and verifies export before publishing.
+
+## Current public release
+The public editor runs Whisper ONNX in-browser; real English and Indonesian inference and decoded audio/video export passed public acceptance run 48561302401. It is not a Python cloud backend. Railway deployment requires verification of the workspace's free/trial plan and a hard cost boundary before provisioning. Keep AIRCRAFT_HOSTED=1, AIRCRAFT_LITE=1, a unique secret password, an exact HTTPS origin, a single low-resource instance and sleeping enabled; keep developer and tester access restricted. Do not enable cloud AI keys, paid resources, persistent storage or public unauthenticated processing without explicit approval. The full server is not yet deployed or load-tested.

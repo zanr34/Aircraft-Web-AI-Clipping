@@ -34,5 +34,19 @@ function review(text){
 }
 function stamp(s){const n=Math.max(0,Math.round(s*1000));return [Math.floor(n/3600000),Math.floor(n/60000)%60,Math.floor(n/1000)%60].map(v=>String(v).padStart(2,'0')).join(':')+','+String(n%1000).padStart(3,'0');}
 function srt(chunks){return chunks.map((c,i)=>(i+1)+'\n'+stamp(c.start)+' --> '+stamp(c.end)+'\n'+c.text+'\n').join('\n');}
-const api={frameDelta,candidates,review,srt,clamp};if(typeof module!=='undefined')module.exports=api;else root.AirCraftIntelligence=api;
+function clipCaptions(chunks,a,b){if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return [];return chunks.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>a&&c.start<b&&c.text?.trim()).map(c=>({start:Math.max(a,c.start)-a,end:Math.min(b,c.end)-a,text:String(c.text).trim()})).filter(c=>c.end>c.start).sort((x,y)=>x.start-y.start);}
+function parseSrt(raw,a,b){
+ const text=String(raw).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+ if(text.length>200000)throw Error('File SRT terlalu besar.');
+ const stamp=/^(\d{2,}):([0-5]\d):([0-5]\d)[,.](\d{3})$/;
+ function seconds(s){const m=stamp.exec(s.trim());if(!m)return NaN;return Number(m[1])*3600+Number(m[2])*60+Number(m[3])+Number(m[4])/1000;}
+ const rows=[];
+ for(const block of text.split(/\n[ \t]*\n/)){const lines=block.split('\n');if(/^\d+$/.test(lines[0]?.trim()))lines.shift();const times=lines.shift()?.split(/\s*-->\s*/);if(times?.length!==2)continue;
+ const st=seconds(times[0]),en=seconds(times[1]);const caption=lines.join('\n').trim().slice(0,500);
+ if(!Number.isFinite(st)||!Number.isFinite(en)||en<=st||!caption||st>=b-a)continue;
+ rows.push({start:a+Math.max(0,st),end:a+Math.min(b-a,en),text:caption});if(rows.length>=500)break;}
+ return rows.sort((x,y)=>x.start-y.start);
+}
+function cropOffset(anchor,w,h,dw,dh){return {x:Math.min(0,Math.max(w-dw,w/2-anchor.x*dw)),y:Math.min(0,Math.max(h-dh,h/2-anchor.y*dh))};}
+const api={frameDelta,candidates,review,srt,clipCaptions,parseSrt,cropOffset,clamp};if(typeof module!=='undefined')module.exports=api;else root.AirCraftIntelligence=api;
 })(globalThis);

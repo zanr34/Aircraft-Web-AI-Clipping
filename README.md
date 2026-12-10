@@ -105,3 +105,6 @@ Browser Studio now includes real sampled audio/motion candidate selection and he
 
 ## Public release checks
 Browser ONNX runtime is bundled with esbuild to resolve bare ESM imports and serves local WASM assets. The Pages workflow now requires real Whisper transcription of synthetic speech and an SRT download before publishing, in addition to browser editing/animation tests. Model weights are fetched from Hugging Face only when requested; network metadata is visible to that host, not audio. Browser beta has no shared inference server, but is limited by device memory/codec compatibility, external model downloads, and GitHub Pages bandwidth/terms. No production capacity guarantees. Full backend, OpenCV face reframe, Qwen/Ollama and 9Router remain local-only until an appropriate host is provisioned.
+
+## Release hardening
+The public editor exports clip-relative SRT, imports SRT relative to the selected clip, clears old timed captions, offers 480p and experimental 720p export, and uses the same motion crop math for preview and rendering. Release checks verify subtitle timing and decode a real 720x1280 output with audio. Previous passing release remains online until the new Pages workflow succeeds.

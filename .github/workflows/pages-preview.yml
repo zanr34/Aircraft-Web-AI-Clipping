@@ -62,7 +62,10 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8766/ >/dev/null && break; sleep 1; done
           AIRCRAFT_MOTION_TEST_URL=http://127.0.0.1:8766/ node tests/landing-motion.cjs
-          node tests/browser-studio.cjs
+          AIRCRAFT_EXPORT_TEST_PATH=/tmp/aircraft-regression.webm node tests/browser-studio.cjs
+          ffprobe -v error -show_entries stream=codec_type,width,height -of json /tmp/aircraft-regression.webm > /tmp/aircraft-regression.json
+          python3 -c "import json; s=json.load(open('/tmp/aircraft-regression.json'))['streams']; assert any(t.get('codec_type')=='video' and t.get('width')==720 and t.get('height')==1280 for t in s); assert any(t.get('codec_type')=='audio' for t in s); print('720p portrait output verified')"
+          ffmpeg -v error -i /tmp/aircraft-regression.webm -f null -
           AIRCRAFT_WHISPER_TEST_URL=http://127.0.0.1:8766/browser-studio.html node tests/whisper-live.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
