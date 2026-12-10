@@ -1,0 +1,30 @@
+name: Publish landing preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock && npm run motion:install
+      - uses: actions/configure-pages@v5
+      - run: node scripts/build-preview.cjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: preview-dist
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4

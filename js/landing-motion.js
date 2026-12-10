@@ -62,8 +62,8 @@
               scrollTrigger: {trigger: heading, start: 'top 95%', once: true}});
         } else {
           // Scroll-linked reveal; moving back up also reverses the animation.
-          gsap.fromTo(words,
-            {yPercent: 105, opacity: 0},
+          gsap.set(words,{yPercent:105,opacity:0});
+          gsap.to(words,
             {yPercent: 0, opacity: 1, duration: 1, stagger: .24, ease: 'none',
               scrollTrigger: {trigger: heading, start: 'top 95%', end: 'top 64%', scrub: .35, invalidateOnRefresh: true}});
         }

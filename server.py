@@ -13,12 +13,13 @@ ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('AIRCRAFT_DATA_DIR',str(ROOT/'workspace_data'))).resolve()
 DATA.mkdir(parents=True,exist_ok=True)
 HOSTED=os.getenv('AIRCRAFT_HOSTED')=='1'
+LITE=HOSTED and os.getenv('AIRCRAFT_LITE')=='1'
 CONTAINER_LOCAL=os.getenv('AIRCRAFT_CONTAINER_LOCAL')=='1'
 PASSWORD=os.getenv('AIRCRAFT_PASSWORD','')
 USERNAME=os.getenv('AIRCRAFT_USERNAME','aircraft')
 ORIGIN=os.getenv('AIRCRAFT_PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL','')
-MAX=(100 if HOSTED else 1024)*1024*1024
-MAX_SECONDS=120 if HOSTED else 3600
+MAX=(25 if LITE else 100 if HOSTED else 1024)*1024*1024
+MAX_SECONDS=45 if LITE else 120 if HOSTED else 3600
 SESSION_KEY=secrets.token_bytes(32)
 FORMATS='mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,png_pipe,jpeg_pipe,webp_pipe'
 IMAGE_FORMATS={'png_pipe','jpeg_pipe','webp_pipe'}
@@ -28,7 +29,7 @@ LOG=logging.getLogger('aircraft')
 SESSION_TTL=7200
 AUTH_LOCK=threading.Lock()
 AUTH_FAILURES={}
-MAX_EXPORT=60 if HOSTED else 600
+MAX_EXPORT=15 if LITE else 60 if HOSTED else 600
 PROCESS=threading.BoundedSemaphore(1 if HOSTED else 2)
 def cleanup():
     if not HOSTED:return
@@ -84,6 +85,7 @@ def validated_segments(value):
     return sorted(result,key=lambda item:item['start'])
 def transcribe(p):
     global MODEL
+    if LITE:raise ValueError('Whisper dinonaktifkan pada hosting ringan. Gunakan SRT atau caption manual.')
     try: from faster_whisper import WhisperModel
     except ImportError: raise RuntimeError('Whisper belum terpasang. Jalankan pip install -r requirements-ai.txt.')
     with LOCK:
@@ -200,7 +202,7 @@ def validate_export(p,req):
     req['segments']=validated_segments(req.get('segments',[]))
     validate_range(p,req)
     if not isinstance(req.get('manual',''),str) or len(req.get('manual',''))>2000:raise ValueError('Caption maksimum 2000 karakter.')
-    if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('720','1080'):raise ValueError('Pengaturan ekspor tidak valid.')
+    if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('480','720','1080') or (LITE and req.get('quality','720')!='480'):raise ValueError('Pengaturan ekspor tidak valid.')
     for key in ('start','end','broll_time','broll_duration','crop_x','crop_y'):
         if key in req and not math.isfinite(float(req[key])):raise ValueError('Waktu atau crop tidak valid.')
     if any(not 0<=float(req.get(k,.5))<=1 for k in ('crop_x','crop_y')):raise ValueError('Posisi crop tidak valid.')
@@ -216,7 +218,8 @@ def export(p,req,owner):
     if not (math.isfinite(st) and math.isfinite(en) and 0<=st<en<=d+.05 and en-st<=MAX_EXPORT):raise ValueError('Rentang klip melebihi batas ekspor atau durasi video.')
     en=min(en,d); dur=en-st
     w,h={'9:16':(720,1280),'16:9':(1280,720),'1:1':(720,720)}[req.get('ratio','9:16')]
-    if req.get('quality')=='1080':w,h=int(w*1.5),int(h*1.5)
+    if LITE or req.get('quality')=='480':w,h={'9:16':(480,854),'16:9':(854,480),'1:1':(480,480)}[req.get('ratio','9:16')]
+    elif req.get('quality')=='1080':w,h=int(w*1.5),int(h*1.5)
     style=req.get('template','emerald')
     primary,outline,back,fontsize,bold={'emerald':('&H00A5F277','&H00102316','&H80000000',.045,1),'clean':('&H00FFFFFF','&H00101010','&H80000000',.036,0),'bold':('&H0000DFFF','&H00000000','&H80000000',.057,1)}.get(style,('&H00FFFFFF','&H00000000','&H80000000',.04,1))
     br=media(req['broll'],owner,'image') if req.get('broll') else None
@@ -260,7 +263,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         chain+=f';[{label}]ass=captions.ass[vout]'
     else: chain+=f';[{label}]null[vout]'
     out=folder/'clip.mp4'
-    args+=['-filter_complex',chain,'-map','[vout]','-map','0:a:0?','-t',str(dur),'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-movflags','+faststart',str(out)]
+    args+=['-filter_complex',chain,'-map','[vout]','-map','0:a:0?','-t',str(dur),'-c:v','libx264','-threads','1' if LITE else '2','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','160k','-movflags','+faststart',str(out)]
     if req.get('denoise') is True and any(v.get('codec_type')=='audio' for v in info['streams']):
         args[-1:-1]=['-af','afftdn=nf=-25']
     try:
@@ -351,7 +354,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path not in ('/','/index.html','/css/style.css','/js/landing-motion.js','/js/vendor/gsap.min.js','/js/vendor/ScrollTrigger.min.js','/js/vendor/three.min.js','/js/vendor/vanta.net.min.js','/js/hero-net.js','/healthz') and not self.authorized():return
         if path=='/api/health':
             self.session(create=True)
-            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':__import__('importlib.util').util.find_spec('faster_whisper') is not None,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'llm':local_llm.status() if self.role=='developer' else {'configured':False},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
+            return self.send_json(200,{'ffmpeg':bool(shutil.which('ffmpeg') and shutil.which('ffprobe')),'whisper':not LITE and __import__('importlib.util').util.find_spec('faster_whisper') is not None,'lite':LITE,'model_loaded':MODEL is not None,'vision':__import__('importlib.util').util.find_spec('cv2') is not None,'hosted':HOSTED,'role':self.role,'integrations':integrations.enabled() if self.role=='developer' else {},'llm':local_llm.status() if self.role=='developer' else {'configured':False},'max_upload_mb':MAX//1024**2,'max_seconds':MAX_SECONDS,'max_export':MAX_EXPORT,'retention_seconds':SESSION_TTL if HOSTED else None})
         if path=='/api/admin/testers':
             if not HOSTED or self.role!='developer':return self.send_json(403,{'error':'Akses developer diperlukan.'})
             return self.send_json(200,{'testers':accounts.list_testers(DATA)})
@@ -438,6 +441,7 @@ class Handler(SimpleHTTPRequestHandler):
                         if not math.isfinite(duration) or not 0<duration<=MAX_SECONDS:raise ValueError(f'Durasi sumber maksimum {MAX_SECONDS} detik.')
                     for stream in videos:
                         w,h=int(stream.get('width',0)),int(stream.get('height',0))
+                        if LITE and kind=='video' and (max(w,h)>1280 or w*h>1280*720):raise ValueError('Hosting ringan menerima video sumber hingga 720p.')
                         if not 0<w<=4096 or not 0<h<=4096 or w*h>3840*2160:raise ValueError('Resolusi sumber maksimum sekitar 4K.')
                 except Exception:
                     shutil.rmtree(folder,ignore_errors=True);raise
@@ -511,7 +515,7 @@ class Handler(SimpleHTTPRequestHandler):
             elif path=='/api/trim-silence':result=trim_silence(p,*validate_range(p,req))
             else:
                 if not isinstance(req.get('manual',''),str) or len(req.get('manual',''))>2000:raise ValueError('Caption maksimum 2000 karakter.')
-                if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('720','1080'):raise ValueError('Pengaturan ekspor tidak valid.')
+                if req.get('ratio','9:16') not in ('9:16','16:9','1:1') or req.get('quality','720') not in ('480','720','1080') or (LITE and req.get('quality','720')!='480'):raise ValueError('Pengaturan ekspor tidak valid.')
                 for key in ('start','end','broll_time','broll_duration'):
                     if key in req and not math.isfinite(float(req[key])):raise ValueError('Waktu tidak valid.')
                 result=export(p,req,owner)

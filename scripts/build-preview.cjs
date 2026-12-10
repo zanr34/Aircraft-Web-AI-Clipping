@@ -1,0 +1,15 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const out=path.join(root,'preview-dist');
+fs.rmSync(out,{recursive:true,force:true});
+fs.mkdirSync(out,{recursive:true});
+let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+html=html.replaceAll('href="studio.html"','href="https://github.com/zanr34/Aircraft-Web-AI-Clipping#jalankan-lokal"').replaceAll('Buka Studio','Panduan Studio lokal').replaceAll('Mulai edit sekarang ↗','Panduan Studio lokal ↗');
+html=html.replace('<main>','<main><p class="notice" role="note">Preview publik karya akhir. Halaman ini memperlihatkan desain dan fitur; pemrosesan video membutuhkan server AirCraft. Gunakan panduan Studio lokal untuk menjalankan editor.</p>');
+fs.writeFileSync(path.join(out,'index.html'),html);
+fs.cpSync(path.join(root,'css'),path.join(out,'css'),{recursive:true});
+fs.mkdirSync(path.join(out,'js'),{recursive:true});
+for(const name of ['landing-motion.js','hero-net.js'])fs.copyFileSync(path.join(root,'js',name),path.join(out,'js',name));
+fs.cpSync(path.join(root,'js/vendor'),path.join(out,'js/vendor'),{recursive:true});
+fs.writeFileSync(path.join(out,'.nojekyll'),'');

@@ -85,3 +85,6 @@ Landing headings reveal word-by-word, with a short hero entrance and scrubbed se
 
 ## Hero Vanta NET
 The landing hero uses Vanta NET 0.5.24 with Three.js r134, self-hosted npm assets. Brand colors: emerald #10B981, obsidian #070C16; a dark gradient preserves headline contrast. Lower density on phones, no touch or gyro listeners, static CSS fallback for no WebGL/reduced motion, teardown on hidden tabs and page exit. No Vanta in Studio. CI uses Ubuntu 24.04 for Playwright compatibility and software WebGL to verify canvas startup and cleanup. Re-run npm install and npm run motion:install if upgrading an existing local checkout.
+
+## School deadline demo
+See DEPLOY.md and render.yaml for the restricted free hosting profile (no API key). The GitHub Pages preview workflow publishes only the landing design with clear labels; it is not an online editor. Local Studio remains the full fallback.

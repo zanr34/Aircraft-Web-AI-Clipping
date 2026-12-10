@@ -1,0 +1,19 @@
+# Restricted, resource-limited beta. No paid resources or external AI keys.
+services:
+  - type: web
+    name: aircraft-web-pilot
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /healthz
+    envVars:
+      - key: AIRCRAFT_HOSTED
+        value: "1"
+      - key: AIRCRAFT_LITE
+        value: "1"
+      - key: AIRCRAFT_USERNAME
+        value: aircraft
+      - key: AIRCRAFT_PASSWORD
+        generateValue: true
+      - key: AIRCRAFT_LLM_MODE
+        value: "off"

@@ -18,3 +18,8 @@ Ollama and 9Router are separate runtime services, not installed by this Dockerfi
 
 ## Workstation package
 For a local developer test, use compose.yaml and start-local-ai.bat (README). This is a loopback-only stack, not a public hosting configuration. Direct Ollama is included; the 9Router adapter is optional and its runtime is not bundled. Public hosting requires separate reviewed infrastructure and valid account access.
+
+## Deadline demo (restricted free profile)
+The root render.yaml Blueprint uses only a free Docker web service, generates a unique developer password, and enables AIRCRAFT_LITE. It keeps the editor restricted, disables local Whisper inference, and limits source to 25 MB / 45s / 720p, export to 15s / 480p. SRT import/manual captions and lightweight analysis/rendering remain available; free CPU and RAM may still be insufficient. No paid provider secrets are needed. Create the Blueprint through the Render dashboard using an eligible authorized account; inspect the generated password privately in Environment. Use Render's generated HTTPS URL and check /healthz. Do not post the password in the repository or public submissions. Test with synthetic media before giving a teacher an invite. Free hosting can sleep and its disk is ephemeral. No live deploy has been performed by adding this file.
+
+Alternative public landing-only preview: in GitHub Settings > Pages choose GitHub Actions, then run 'Publish landing preview' manually. This preview explicitly points to local Studio instructions rather than pretending the backend works on Pages. It does not host Python or FFmpeg.
