@@ -10,7 +10,9 @@ const assert=require('node:assert/strict');
   await page.getByRole('link',{name:'Buka Studio',exact:true}).click();
   assert.ok(page.url().endsWith('/browser-studio.html'));
   await page.locator('#sample').click();
-  await page.waitForFunction(()=>!document.getElementById('export').disabled||document.getElementById('video').error!==null);
+  await page.locator('#source').filter({hasText:'Video contoh'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#video').readyState>=1||document.querySelector('#video').error);
+  console.log(engine,await page.locator('#video').evaluate(v=>({duration:v.duration,width:v.videoWidth,recorder:typeof MediaRecorder,canvasCapture:typeof HTMLCanvasElement.prototype.captureStream,exportStatus:document.querySelector('#status').textContent})));
   assert.equal(await page.locator('#export').isEnabled(),true,await page.locator('#status').innerText());
   await page.locator('#start').fill('');
   assert.equal(await page.locator('#autoCaption').isEnabled(),false);
@@ -38,11 +40,16 @@ const assert=require('node:assert/strict');
   await page.locator('#importSrt').setInputFiles({name:'test.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:00,000 --> 00:00:01,500\nHalo AirCraft\n')});
   await page.locator('#downloadSrt').waitFor({state:'visible'});
   await page.waitForFunction(()=>!document.getElementById('downloadSrt').disabled);
+  if(process.env.AIRCRAFT_TEST_ROUNDTRIP==='1'){
+    await page.locator('#cueText').fill('Halo dari AirCraft');
+    await page.locator('#saveCue').click();
+  }
   const subtitlePromise=page.waitForEvent('download');
   await page.locator('#downloadSrt').click();
   const subtitle=await subtitlePromise;
   const path=await subtitle.path();
   assert.match(require('node:fs').readFileSync(path,'utf8'),/00:00:00,000 --> 00:00:01,500/);
+  if(process.env.AIRCRAFT_TEST_ROUNDTRIP==='1')assert.match(require('node:fs').readFileSync(path,'utf8'),/Halo dari AirCraft/);
   await page.locator('#clearCaptions').click();
   assert.equal(await page.locator('#downloadSrt').isEnabled(),false);
   await page.locator('#quality').selectOption('720');

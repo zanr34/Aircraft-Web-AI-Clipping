@@ -17,6 +17,7 @@ fs.mkdirSync(path.join(out,'media'),{recursive:true});
 let ffmpeg='ffmpeg';
 if(fallback){ffmpeg=path.join(root,'node_modules','@ffmpeg-installer','linux-x64','ffmpeg');fs.chmodSync(ffmpeg,0o755);}
 run(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=24','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','6','-c:v','libvpx','-b:v','650k','-pix_fmt','yuv420p','-c:a','libopus','-af','volume=0.08',path.join(out,'media','demo.webm')]);
+run(ffmpeg,['-hide_banner','-loglevel','error','-y','-i',path.join(out,'media','demo.webm'),'-c:v','libx264','-profile:v','baseline','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',path.join(out,'media','demo.mp4')]);
 let total=0,max=0,maxFile='';
 function verify(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,e.name);if(e.isDirectory())verify(file);else{const n=fs.statSync(file).size;total+=n;if(n>max){max=n;maxFile=path.relative(out,file);}if(n>100*1024*1024)throw Error('Static file exceeds 100 MiB: '+file);}}}
 verify(out);

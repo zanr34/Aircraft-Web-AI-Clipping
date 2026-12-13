@@ -7,12 +7,16 @@ permissions:
   contents: read
 jobs:
   editor:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - {browser: chromium, runner: ubuntu-24.04}
+          - {browser: firefox, runner: ubuntu-24.04}
+          - {browser: webkit, runner: ubuntu-24.04}
+          - {browser: webkit, runner: macos-15}
     env:
       AIRCRAFT_TEST_BROWSER: ${{ matrix.browser }}
       AIRCRAFT_TEST_ROUNDTRIP: '1'
@@ -23,12 +27,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - if: runner.os == 'macOS'
+        run: command -v ffmpeg || brew install ffmpeg
       - run: npm run build:hosting
       - run: npx playwright install --with-deps "$AIRCRAFT_TEST_BROWSER"
-      - run: sudo apt-get update && sudo apt-get install -y pulseaudio ffmpeg espeak-ng
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pulseaudio ffmpeg espeak-ng
       - name: Test candidate editor and decode downloaded streams
         run: |
-          pulseaudio --start --exit-idle-time=-1
+          if [ "$RUNNER_OS" = Linux ]; then pulseaudio --start --exit-idle-time=-1; fi
           python3 -m http.server 8766 --bind 127.0.0.1 --directory preview-dist > /tmp/aircraft-static.log 2>&1 &
           curl --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:8766/version.json
           node tests/browser-studio.cjs
@@ -47,7 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: studio-${{ matrix.browser }}
+          name: studio-${{ matrix.browser }}-${{ matrix.runner }}
           path: |
             /tmp/aircraft-export.video
             /tmp/aircraft-export.json

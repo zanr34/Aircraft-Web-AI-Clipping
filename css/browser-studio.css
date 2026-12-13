@@ -32,3 +32,6 @@
   width:min(100%, calc(var(--preview-height) * var(--preview-ratio, .5625)));
   max-height:none;
 }
+
+#cueEditor { min-width:0; border:1px solid var(--line); border-radius:5px; padding:12px; margin:14px 0; }
+#cueEditor legend { padding:0 6px; color:var(--mint); }
