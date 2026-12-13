@@ -20,3 +20,15 @@
 .browser-studio .secondary{background:#202b35;border-color:#52616e}
 @media(max-width:900px){.intelligence-grid>div{border-left:0;border-top:1px solid var(--line);padding:18px 0}}
 @media(max-width:600px){.browser-grid{gap:12px}.browser-grid .browser-preview{grid-row:2}.browser-grid .panel{padding:14px}.browser-grid input[type=file],.intelligence-grid input[type=file]{font-size:16px}}
+
+.browser-timeline #playheadTime { float:right; font-variant-numeric:tabular-nums; color:var(--mint); }
+.browser-timeline #playhead { width:100%; min-height:44px; margin:0; accent-color:var(--mint); }
+.browser-timeline .trim-actions { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:0; }
+.trim-actions button { margin:0; min-height:44px; }
+#candidates button[aria-pressed="true"] { border-color:var(--mint); color:var(--mint); }
+
+.browser-view {
+  --preview-height: min(48vh, 480px);
+  width:min(100%, calc(var(--preview-height) * var(--preview-ratio, .5625)));
+  max-height:none;
+}

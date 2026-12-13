@@ -36,7 +36,7 @@ jobs:
           ffprobe -v error -show_format -show_streams -of json "$AIRCRAFT_EXPORT_TEST_PATH" > /tmp/export.json
           python3 -c "import json; streams=json.load(open('/tmp/export.json'))['streams']; assert any(s.get('width')==720 and s.get('height')==1280 for s in streams); assert any(s['codec_type']=='audio' for s in streams)"
           ffmpeg -xerror -v error -i "$AIRCRAFT_EXPORT_TEST_PATH" -f null -
-          ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 "$AIRCRAFT_EXPORT_TEST_PATH" | python3 -c "import sys; pts=[float(t.strip()) for t in sys.stdin if t.strip()]; duration=max(pts)-min(pts); assert 1.5 <= duration <= 2.5, duration; print('Decoded 720 x 1280 with audio, video span', duration)"
+          ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of json "$AIRCRAFT_EXPORT_TEST_PATH" | python3 -c "import sys,json; pts=[float(p['pts_time']) for p in json.load(sys.stdin)['packets']]; duration=max(pts)-min(pts); assert 1.5 <= duration <= 2.5, duration; print('Decoded 720 x 1280 with audio, video span', duration)"
       - name: Desktop and mobile landing navigation
         run: |
           node <<'JS'

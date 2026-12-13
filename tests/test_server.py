@@ -196,7 +196,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(headers['Content-Type'],'video/mp4')
         self.assertGreater(len(body),1000)
-        status,_,body=self.request('/api/jobs/export',{'id':uid,'start':0,'end':1,'ratio':'9:16','quality':'720','dynamic_crop':True},first)
+        status,_,body=self.request('/api/jobs/export',{'id':uid,'start':0,'end':1,'ratio':'9:16','quality':'720','dynamic_crop':__import__('importlib.util').util.find_spec('cv2') is not None},first)
         self.assertEqual(status,202,body)
         job=json.loads(body)['id']
         self.assertEqual(self.request('/api/jobs/'+job,cookie=second)[0],404)
