@@ -3,8 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('no
 const root=path.resolve(__dirname,'..');process.chdir(root);
 const run=(bin,args)=>execFileSync(bin,args,{stdio:'inherit',timeout:480000});
 const npm=process.platform==='win32'?'npm.cmd':'npm';
-const dependencies=['@huggingface/transformers@3.8.1','esbuild@0.25.12','@ffmpeg/core@0.12.10'];
-run(npm,['install','--no-save','--ignore-scripts','--no-audit','--no-fund','--no-package-lock',...dependencies]);
+if(!process.argv.includes('--installed'))run(npm,['ci','--include=dev','--ignore-scripts','--no-audit','--no-fund']);
 for(const script of ['install-motion.cjs','build-preview.cjs','install-browser-ai.cjs'])run(process.execPath,['scripts/'+script]);
 run(process.execPath,['tests/browser-intelligence.cjs']);
 run(process.execPath,['--check','js/browser-studio.js']);

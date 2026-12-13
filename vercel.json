@@ -1,7 +1,7 @@
 {
   "framework": null,
-  "installCommand": "npm install --ignore-scripts --no-audit --no-fund --no-package-lock",
-  "buildCommand": "npm run build:hosting",
+  "installCommand": "npm ci --ignore-scripts --no-audit --no-fund",
+  "buildCommand": "npm run build:hosting -- --installed",
   "outputDirectory": "preview-dist",
   "cleanUrls": false,
   "headers": [

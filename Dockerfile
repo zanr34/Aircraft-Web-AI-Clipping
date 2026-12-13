@@ -1,8 +1,8 @@
 FROM node:22-slim AS motion-assets
 WORKDIR /build
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY scripts/install-motion.cjs ./scripts/
-RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock && npm run motion:install
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm run motion:install
 
 FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 AIRCRAFT_HOSTED=1 AIRCRAFT_MODEL=tiny HF_HOME=/app/model_cache

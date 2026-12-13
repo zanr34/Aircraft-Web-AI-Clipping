@@ -26,7 +26,7 @@ jobs:
           node-version: '22'
       - name: Install test dependencies
         run: |
-          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
           sudo apt-get install -y ffmpeg espeak-ng
       - name: Verify production release and security headers
