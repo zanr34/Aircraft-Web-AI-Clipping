@@ -1,6 +1,7 @@
 """Regression tests for AirCraft. Run: python -m unittest discover -s tests -v."""
 import base64
 import json
+import io
 import shutil
 import subprocess
 import tempfile
@@ -50,6 +51,13 @@ class LocalLLMTests(unittest.TestCase):
             opener.open.side_effect=OSError('offline')
             with self.assertRaises(ValueError):local_llm.review('Test transcript')
 
+    def test_response_limit(self):
+        with patch.dict(os.environ,{'AIRCRAFT_LLM_MODE':'ollama'},clear=True),patch('local_llm.build_opener') as build:
+            response=build.return_value.open.return_value.__enter__.return_value
+            response.read.return_value=b'x'*(local_llm.MAX_RESPONSE_BYTES+1)
+            with self.assertRaises(ValueError):local_llm.review('Test')
+            response.read.assert_called_once_with(local_llm.MAX_RESPONSE_BYTES+1)
+
 
 class LocalEngineTests(unittest.TestCase):
     def test_review(self):
@@ -85,6 +93,46 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(jobs.get(root,'owner',job)['state'],'failed')
             jobs.clear(root,'owner')
             self.assertIsNone(jobs.get(root,'owner',job))
+
+    def test_payload_limit_and_nonfinite_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with self.assertRaises(ValueError):jobs.enqueue(root,'owner',{'text':'é'*jobs.MAX_PAYLOAD_BYTES})
+            with self.assertRaises(ValueError):jobs.enqueue(root,'owner',{'number':float('nan')})
+            self.assertFalse((root/'jobs.sqlite3').exists())
+            job=jobs.enqueue(root,'owner',{'text':'Halo'})
+            self.assertEqual(jobs.get(root,'owner',job)['state'],'queued')
+
+
+class RequestLimitsTests(unittest.TestCase):
+    def handler(self,data):
+        h=object.__new__(server.Handler)
+        h.rfile=io.BytesIO(data)
+        h.connection=MagicMock()
+        return h
+
+    def test_exact_body_and_truncation(self):
+        h=self.handler(b'abc')
+        self.assertEqual(h.read_body(3),b'abc')
+        with self.assertRaises(ValueError):self.handler(b'a').read_body(2)
+
+    def test_hosted_body_deadline(self):
+        h=self.handler(b'abc')
+        with patch.object(server,'HOSTED',True),patch('server.time.monotonic',side_effect=[0,0,121]):
+            with self.assertRaises(TimeoutError):h.read_body(3)
+        h.connection.settimeout.assert_called_with(30)
+
+    def test_connection_slots(self):
+        with server.BoundedHTTPServer(('127.0.0.1',0),server.Handler,max_connections=1) as http:
+            with patch.object(server.ThreadingHTTPServer,'process_request') as start,patch.object(http,'shutdown_request') as reject,patch.object(server.ThreadingHTTPServer,'process_request_thread'):
+                http.process_request('first',('127.0.0.1',1))
+                http.process_request('second',('127.0.0.1',2))
+                self.assertEqual(start.call_count,1)
+                reject.assert_called_once_with('second')
+                http.process_request_thread('first',('127.0.0.1',1))
+                http.process_request('third',('127.0.0.1',3))
+                self.assertEqual(start.call_count,2)
+                http.process_request_thread('third',('127.0.0.1',3))
 
 
 class AccountsTests(unittest.TestCase):
