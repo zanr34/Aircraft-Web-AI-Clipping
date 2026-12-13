@@ -11,7 +11,7 @@ $('encoder').options[1].disabled=!canRecord;
 $('encoder').value=canRender?'mp4':'recorder';
 function clearResult(){if(resultURL)URL.revokeObjectURL(resultURL);resultURL='';$('download').hidden=true;$('download').removeAttribute('href');}
 function range(){const a=Number($('start').value),b=Number($('end').value);return {a,b,valid:ready&&$('start').value.trim()!==''&&$('end').value.trim()!==''&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b>a+.1&&b<=v.duration+.02&&b-a<=30.001};}
-function refresh(){const r=range();const locked=busy||analysisBusy;const audioSupported=!!(window.AudioContext||window.webkitAudioContext);$('autoClip').disabled=locked||!ready||!ai||!audioSupported;$('autoCaption').disabled=locked||!r.valid||!ai||!audioSupported||typeof Worker==='undefined'; $('stopAnalysis').hidden=!analysisBusy;for(const id of ['clipLength','language','reviewText','graphic','reframe','useTranscript','transcript'])$(id).disabled=locked;$('removeGraphic').disabled=locked||!graphicText;$('downloadSrt').disabled=locked||!r.valid||!ai?.clipCaptions(segmentsAI,r.a,r.b).length;$('importSrt').disabled=locked||!r.valid;$('clearCaptions').disabled=locked||!segmentsAI.length;for(const id of ['file','sample','ratio','caption','template','quality','encoder'])$(id).disabled=locked;for(const id of ['start','end'])$(id).disabled=!ready||locked;$('playClip').disabled=locked||!r.valid;$('export').disabled=locked||!r.valid||!supported;$('cancel').hidden=!busy;$('progress').hidden=!busy;$('duration').textContent=r.valid?(r.b-r.a).toFixed(1)+' detik dipilih':'Pilih rentang hingga 30 detik';$('rangeBar').style.left=ready?Math.max(0,Math.min(100,r.a/v.duration*100))+'%':'0';$('rangeBar').style.width=r.valid?(r.b-r.a)/v.duration*100+'%':'0';$('playhead').disabled=$('markIn').disabled=$('markOut').disabled=!ready||locked;
+function refresh(){const r=range();const locked=busy||analysisBusy;const audioSupported=canRender||!!(window.AudioContext||window.webkitAudioContext);$('autoClip').disabled=locked||!ready||!ai||!audioSupported;$('autoCaption').disabled=locked||!r.valid||!ai||!audioSupported||typeof Worker==='undefined'; $('stopAnalysis').hidden=!analysisBusy;for(const id of ['clipLength','language','reviewText','graphic','reframe','useTranscript','transcript'])$(id).disabled=locked;$('removeGraphic').disabled=locked||!graphicText;$('downloadSrt').disabled=locked||!r.valid||!ai?.clipCaptions(segmentsAI,r.a,r.b).length;$('importSrt').disabled=locked||!r.valid;$('clearCaptions').disabled=locked||!segmentsAI.length;for(const id of ['file','sample','ratio','caption','template','quality','encoder'])$(id).disabled=locked;for(const id of ['start','end'])$(id).disabled=!ready||locked;$('playClip').disabled=locked||!r.valid;$('export').disabled=locked||!r.valid||!supported;$('cancel').hidden=!busy;$('progress').hidden=!busy;$('duration').textContent=r.valid?(r.b-r.a).toFixed(1)+' detik dipilih':'Pilih rentang hingga 30 detik';$('rangeBar').style.left=ready?Math.max(0,Math.min(100,r.a/v.duration*100))+'%':'0';$('rangeBar').style.width=r.valid?(r.b-r.a)/v.duration*100+'%':'0';$('playhead').disabled=$('markIn').disabled=$('markOut').disabled=!ready||locked;
 $('cueEditor').disabled=locked;v.controls=!locked;v.style.pointerEvents=locked?'none':'';}
 function load(url,name){if(busy||analysisBusy){if(url.startsWith('blob:'))URL.revokeObjectURL(url);return;}setSegments([]);$('importSrt').value='';graphicText='';anchor={x:.5,y:.5};$('graphicPreview').hidden=true;$('graphicPreview').textContent='';applyFocus();$('candidates').replaceChildren();$('transcript').value='';$('caption').value='';$('captionPreview').textContent='';$('textReview').textContent='';$('transcriptStatus').textContent='';$('aiStatus').textContent='Pilih analisis setelah video siap.';v.pause();ready=false;previewEnd=null;clearResult();if(sourceURL)URL.revokeObjectURL(sourceURL);sourceURL=url.startsWith('blob:')?url:'';v.hidden=true;$('empty').hidden=false;$('source').textContent=name;status('Membuka video…');$('playhead').max='0';showPlayhead(0);v.preload='auto';v.src=url;v.load();refresh();}
 $('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;if(f.size>100*1024*1024){status('Video lebih besar dari 100 MB.');$('file').value='';return;}load(URL.createObjectURL(f),f.name);});
@@ -103,7 +103,7 @@ async function renderMp4(r,w,h){
     signal.throwIfAborted();
     const bytes=await new Promise((resolve,reject)=>{
       signal.addEventListener('abort',()=>reject(Error('Dibatalkan.')),{once:true});
-      worker=new Worker(new URL('js/export-worker.js',location.href),{type:'module'});
+      worker=new Worker(new URL('js/media-worker.js',location.href),{type:'module'});
       worker.onerror=()=>reject(Error('Mesin MP4 gagal dimuat. Periksa koneksi atau pilih perekam browser.'));
       worker.onmessage=({data})=>{
         if(data.error)reject(Error(data.error));
@@ -195,10 +195,53 @@ $('saveCue').onclick=()=>{
 };
 function captionAt(t){const manual=$('caption').value.trim();if(manual)return manual;return segmentsAI.find(s=>t>=s.start&&t<s.end)?.text||'';}
 const aiStatus=t=>$('aiStatus').textContent=t;
-function stopAI(){abortAnalysis=true;v.pause();if(asrWorker){asrWorker.terminate();asrWorker=null;}if(asrReject){asrReject(Error('Analisis dihentikan.'));asrReject=null;}}
+let decodeController=null;
+function stopAI(){abortAnalysis=true;decodeController?.abort();v.pause();if(asrWorker){asrWorker.terminate();asrWorker=null;}if(asrReject){asrReject(Error('Analisis dihentikan.'));asrReject=null;}}
 $('stopAnalysis').onclick=stopAI;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&analysisBusy)stopAI();});
+async function decodeAnalysis(start,end,audioOnly) {
+  const controller=new AbortController();
+  decodeController=controller;
+  let worker;
+  const timeout=setTimeout(()=>controller.abort('timeout'),180000);
+  try {
+    const response=await fetch(v.currentSrc,{signal:controller.signal});
+    if(!response.ok)throw Error('Video sumber tidak dapat dibaca.');
+    const file=await response.blob();
+    controller.signal.throwIfAborted();
+    const data=await new Promise((resolve,reject)=>{
+      worker=new Worker(new URL('js/media-worker.js',location.href),{type:'module'});
+      worker.onerror=()=>reject(Error('Mesin analisis lokal tidak dapat dimuat.'));
+      worker.onmessage=({data})=>{
+        if(data.error)reject(Error(data.error));
+        else if(data.pcm)resolve(data);
+        else aiStatus('Menganalisis '+Math.round(data.progress*100)+'%');
+      };
+      controller.signal.addEventListener('abort',()=>reject(Error('Dihentikan.')),{once:true});
+      worker.postMessage({mode:'analyze',source:file,start,end,audioOnly});
+    });
+    const samples=[];
+    if(!audioOnly){
+      const size=32*18*4;
+      let previous=null;
+      for(let offset=0,index=0;offset+size<=data.frames.length;offset+=size,index++){
+        const frame=data.frames.subarray(offset,offset+size);
+        const sound=data.pcm.subarray(index*4000,(index+1)*4000);
+        const power=sound.reduce((sum,value)=>sum+value*value,0);
+        samples.push({t:start+index/4,audio:Math.sqrt(power/Math.max(1,sound.length)),...ai.frameDelta(previous,frame,32,18)});
+        previous=frame;
+      }
+    }
+    return {samples,pcm:data.pcm};
+  } catch(e) {
+    if(controller.signal.aborted)throw Error(controller.signal.reason==='timeout'?'Analisis melebihi batas waktu.':'Analisis dihentikan.');
+    throw e;
+  } finally {
+    worker?.terminate();clearTimeout(timeout);decodeController=null;
+  }
+}
 async function capture(a,b,collectPCM){
+ if(canRender&&!canRecord)return decodeAnalysis(a,b,collectPCM);
  await resumeAudio();if(abortAnalysis)throw Error('Dihentikan.');
  const oldRate=v.playbackRate,oldMuted=v.muted,oldVolume=v.volume,oldGain=gain.gain.value;let processor,raf=0,timer,previous=null,finished=false,parts=[],samples=[];
  const canvas=document.createElement('canvas');canvas.width=32;canvas.height=18;const ctx=canvas.getContext('2d',{willReadFrequently:true});
