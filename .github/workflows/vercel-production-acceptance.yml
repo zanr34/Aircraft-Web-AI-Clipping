@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   production:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       AIRCRAFT_PUBLIC_TEST_URL: https://aircraft-web.vercel.app/
@@ -34,7 +34,9 @@ jobs:
       - name: Verify exported video is playable
         run: |
           ffprobe -v error -show_format -show_streams -of json "$AIRCRAFT_EXPORT_TEST_PATH" > /tmp/export.json
-          node -e 'const v=require("/tmp/export.json");if(!v.streams.some(s=>s.codec_type==="video"&&s.width>0&&s.height>0)||!(Number(v.format.duration)>0))throw Error("Invalid video");console.log(v.format.duration)'
+          python3 -c "import json; streams=json.load(open('/tmp/export.json'))['streams']; assert any(s.get('width')==720 and s.get('height')==1280 for s in streams); assert any(s['codec_type']=='audio' for s in streams)"
+          ffmpeg -xerror -v error -i "$AIRCRAFT_EXPORT_TEST_PATH" -f null -
+          ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 "$AIRCRAFT_EXPORT_TEST_PATH" | python3 -c "import sys; pts=[float(t.strip()) for t in sys.stdin if t.strip()]; duration=max(pts)-min(pts); assert 1.5 <= duration <= 2.5, duration; print('Decoded 720 x 1280 with audio, video span', duration)"
       - name: Desktop and mobile landing navigation
         run: |
           node <<'JS'
