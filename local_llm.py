@@ -4,6 +4,7 @@ import os
 import re
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 
+MAX_RESPONSE_BYTES=256*1024
 MODELS={'qwen2.5:1.5b','qwen2.5:3b','qwen2.5:7b'}
 DIRECT={'http://127.0.0.1:11434/v1','http://ollama:11434/v1'}
 ROUTER={'http://127.0.0.1:20128/v1','http://9router:20128/v1'}
@@ -52,8 +53,8 @@ def review(text):
         opener=build_opener(ProxyHandler({}),NoRedirect())
         req=Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers=headers,method='POST')
         with opener.open(req,timeout=75) as response:
-            raw=response.read(262145)
-        if len(raw)>262144:raise ValueError('Response too large.')
+            raw=response.read(MAX_RESPONSE_BYTES+1)
+        if len(raw)>MAX_RESPONSE_BYTES:raise ValueError('Response too large.')
         result=json.loads(raw)
         out=result['choices'][0]['message']['content']
         if not isinstance(out,str) or not out.strip():raise ValueError('Empty response.')
