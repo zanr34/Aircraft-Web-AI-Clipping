@@ -1,0 +1,44 @@
+name: Vercel production acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/vercel-production-acceptance]
+permissions:
+  contents: read
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AIRCRAFT_PUBLIC_TEST_URL: https://aircraft-web.vercel.app/
+      AIRCRAFT_EXPORT_TEST_PATH: /tmp/aircraft-export.webm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+      - name: Verify production release and security headers
+        run: |
+          curl --fail --silent --show-error --retry 3 -D /tmp/headers "$AIRCRAFT_PUBLIC_TEST_URL" -o /tmp/landing.html
+          grep -qi '^x-content-type-options: nosniff' /tmp/headers
+          grep -qi '^referrer-policy: no-referrer' /tmp/headers
+          grep -qi '^x-frame-options: DENY' /tmp/headers
+          curl --fail --silent --show-error "${AIRCRAFT_PUBLIC_TEST_URL}version.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const v=JSON.parse(s);if(!/^[0-9a-f]{40}$/.test(v.commit)||v.mode!=="browser-beta")throw Error("Invalid release version");console.log(v)})'
+      - name: Run live browser studio acceptance
+        run: node tests/browser-studio.cjs
+      - name: Verify exported video is playable
+        run: |
+          ffprobe -v error -show_format -show_streams -of json "$AIRCRAFT_EXPORT_TEST_PATH" > /tmp/export.json
+          node -e 'const v=require("/tmp/export.json");if(!v.streams.some(s=>s.codec_type==="video"&&s.width>0&&s.height>0)||!(Number(v.format.duration)>0))throw Error("Invalid video");console.log(v.format.duration)'
+      - name: Desktop and mobile landing navigation
+        run: |
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{const b=await chromium.launch();try{for(const viewport of [{width:1440,height:900},{width:390,height:844}]){const p=await b.newPage({viewport,reducedMotion:'reduce'});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(process.env.AIRCRAFT_PUBLIC_TEST_URL,{waitUntil:'load',timeout:60000});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'landing overflow');await p.getByRole('link',{name:'Buka Studio',exact:true}).click();await p.locator('#file').waitFor();assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'studio overflow');assert.equal(errors.length,0,errors.join('\n'));console.log('Passed',viewport);await p.close()}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+          JS
