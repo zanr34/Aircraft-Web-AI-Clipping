@@ -111,3 +111,11 @@ The public editor exports clip-relative SRT, imports SRT relative to the selecte
 
 ## Public release verification
 After every successful Pages release, the read-only Live public release acceptance workflow checks the live HTTPS deployment, editor, 720p output, English/Indonesian Whisper inference and SRT. It does not deploy services, spend cloud credits or expose user media. All fixtures are synthetic. Clip candidate generation includes the final eligible window, and invalid/empty clip ranges disable caption/export. The public browser beta remains distinct from the restricted Python cloud pilot.
+
+## Editor publik di Vercel
+
+Buka https://aircraft-web.vercel.app/browser-studio.html dan pilih **Coba video contoh** untuk mencoba animasi orisinal dengan narasi Indonesia. Dengan **Analisis video & cari klip**, pilih kandidat, tinjau skor energi audio dan gerakannya, lalu atur batas klip di timeline. Gunakan **Transkripsi klip terpilih** atau impor SRT. Panel **Koreksi subtitle** menyimpan teks per segmen untuk preview, SRT dan ekspor.
+
+**MP4 · potong presisi** memuat FFmpeg WebAssembly satu thread dari domain AirCraft saat dibutuhkan dan merender H.264/AAC di perangkat. **Perekam browser** menyediakan alternatif real-time jika MediaRecorder tersedia. Batas Browser Studio adalah 100 MB, video sumber 5 menit, analisis 60 detik pertama, dan ekspor klip hingga 30 detik pada 480p atau 720p. Model Whisper diunduh atas permintaan. Backend Python lokal tetap menyediakan render server, antrean dan OpenCV.
+
+Workflow **Browser Studio release candidate** memeriksa hasil build branch QA. Setelah rilis, **Vercel production acceptance** dapat dijalankan dengan SHA production untuk memeriksa domain yang sama, mengunduh hasil ekspor, mendekode video, dan menguji Whisper Indonesia serta Inggris.

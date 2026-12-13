@@ -3,10 +3,15 @@
 const $=id=>document.getElementById(id),v=$('video'),status=t=>$('status').textContent=t;
 let sourceURL='',resultURL='',busy=false,ready=false,run=null,audio=null,source=null,dest=null,gain=null,previewEnd=null;
 const ai=window.AirCraftIntelligence;let analysisBusy=false,abortAnalysis=false,asrWorker=null,asrReject=null,segmentsAI=[],graphicText='',anchor={x:.5,y:.5};
-const supported=typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function'&&!!(window.AudioContext||window.webkitAudioContext);
+const canRender=typeof Worker==='function'&&typeof WebAssembly==='object';
+const canRecord=typeof MediaRecorder!=='undefined'&&typeof HTMLCanvasElement.prototype.captureStream==='function'&&!!(window.AudioContext||window.webkitAudioContext);
+const supported=canRender||canRecord;
+$('encoder').options[0].disabled=!canRender;
+$('encoder').options[1].disabled=!canRecord;
+$('encoder').value=canRender?'mp4':'recorder';
 function clearResult(){if(resultURL)URL.revokeObjectURL(resultURL);resultURL='';$('download').hidden=true;$('download').removeAttribute('href');}
 function range(){const a=Number($('start').value),b=Number($('end').value);return {a,b,valid:ready&&$('start').value.trim()!==''&&$('end').value.trim()!==''&&Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b>a+.1&&b<=v.duration+.02&&b-a<=30.001};}
-function refresh(){const r=range();const locked=busy||analysisBusy;const audioSupported=!!(window.AudioContext||window.webkitAudioContext);$('autoClip').disabled=locked||!ready||!ai||!audioSupported;$('autoCaption').disabled=locked||!r.valid||!ai||!audioSupported||typeof Worker==='undefined'; $('stopAnalysis').hidden=!analysisBusy;for(const id of ['clipLength','language','reviewText','graphic','reframe','useTranscript','transcript'])$(id).disabled=locked;$('removeGraphic').disabled=locked||!graphicText;$('downloadSrt').disabled=locked||!r.valid||!ai?.clipCaptions(segmentsAI,r.a,r.b).length;$('importSrt').disabled=locked||!r.valid;$('clearCaptions').disabled=locked||!segmentsAI.length;for(const id of ['file','sample','ratio','caption','template','quality'])$(id).disabled=locked;for(const id of ['start','end'])$(id).disabled=!ready||locked;$('playClip').disabled=locked||!r.valid;$('export').disabled=locked||!r.valid||!supported;$('cancel').hidden=!busy;$('progress').hidden=!busy;$('duration').textContent=r.valid?(r.b-r.a).toFixed(1)+' detik dipilih':'Pilih rentang hingga 30 detik';$('rangeBar').style.left=ready?Math.max(0,Math.min(100,r.a/v.duration*100))+'%':'0';$('rangeBar').style.width=r.valid?(r.b-r.a)/v.duration*100+'%':'0';$('playhead').disabled=$('markIn').disabled=$('markOut').disabled=!ready||locked;
+function refresh(){const r=range();const locked=busy||analysisBusy;const audioSupported=!!(window.AudioContext||window.webkitAudioContext);$('autoClip').disabled=locked||!ready||!ai||!audioSupported;$('autoCaption').disabled=locked||!r.valid||!ai||!audioSupported||typeof Worker==='undefined'; $('stopAnalysis').hidden=!analysisBusy;for(const id of ['clipLength','language','reviewText','graphic','reframe','useTranscript','transcript'])$(id).disabled=locked;$('removeGraphic').disabled=locked||!graphicText;$('downloadSrt').disabled=locked||!r.valid||!ai?.clipCaptions(segmentsAI,r.a,r.b).length;$('importSrt').disabled=locked||!r.valid;$('clearCaptions').disabled=locked||!segmentsAI.length;for(const id of ['file','sample','ratio','caption','template','quality','encoder'])$(id).disabled=locked;for(const id of ['start','end'])$(id).disabled=!ready||locked;$('playClip').disabled=locked||!r.valid;$('export').disabled=locked||!r.valid||!supported;$('cancel').hidden=!busy;$('progress').hidden=!busy;$('duration').textContent=r.valid?(r.b-r.a).toFixed(1)+' detik dipilih':'Pilih rentang hingga 30 detik';$('rangeBar').style.left=ready?Math.max(0,Math.min(100,r.a/v.duration*100))+'%':'0';$('rangeBar').style.width=r.valid?(r.b-r.a)/v.duration*100+'%':'0';$('playhead').disabled=$('markIn').disabled=$('markOut').disabled=!ready||locked;
 $('cueEditor').disabled=locked;v.controls=!locked;v.style.pointerEvents=locked?'none':'';}
 function load(url,name){if(busy||analysisBusy){if(url.startsWith('blob:'))URL.revokeObjectURL(url);return;}setSegments([]);$('importSrt').value='';graphicText='';anchor={x:.5,y:.5};$('graphicPreview').hidden=true;$('graphicPreview').textContent='';applyFocus();$('candidates').replaceChildren();$('transcript').value='';$('caption').value='';$('captionPreview').textContent='';$('textReview').textContent='';$('transcriptStatus').textContent='';$('aiStatus').textContent='Pilih analisis setelah video siap.';v.pause();ready=false;previewEnd=null;clearResult();if(sourceURL)URL.revokeObjectURL(sourceURL);sourceURL=url.startsWith('blob:')?url:'';v.hidden=true;$('empty').hidden=false;$('source').textContent=name;status('Membuka video…');$('playhead').max='0';showPlayhead(0);v.preload='auto';v.src=url;v.load();refresh();}
 $('file').addEventListener('change',()=>{const f=$('file').files[0];if(!f)return;if(f.size>100*1024*1024){status('Video lebih besar dari 100 MB.');$('file').value='';return;}load(URL.createObjectURL(f),f.name);});
@@ -47,7 +52,8 @@ $('markIn').onclick=()=>markBoundary('start');
 $('markOut').onclick=()=>markBoundary('end');
 v.addEventListener('timeupdate',()=>showPlayhead(v.currentTime));
 v.addEventListener('timeupdate',()=>{$('captionPreview').textContent=captionAt(v.currentTime);if(!busy&&!analysisBusy&&previewEnd!==null&&v.currentTime>=previewEnd){v.pause();previewEnd=null;}});
-function draw(ctx,w,h){const scale=Math.max(w/v.videoWidth,h/v.videoHeight),dw=v.videoWidth*scale,dh=v.videoHeight*scale;ctx.fillStyle='#050a12';ctx.fillRect(0,0,w,h);const focus=$('reframe').value==='smart'?anchor:{x:.5,y:.5};const offset=ai.cropOffset(focus,w,h,dw,dh);ctx.drawImage(v,offset.x,offset.y,dw,dh);if(graphicText){ctx.fillStyle='#071d29e8';ctx.fillRect(w*.07,h*.08,w*.86,h*.15);ctx.fillStyle='#75f2c0';ctx.font='bold '+Math.round(w*.043)+'px system-ui';ctx.textAlign='center';ctx.fillText(graphicText,w/2,h*.16,w*.79);}const caption=captionAt(v.currentTime).slice(0,240);if(!caption)return;const font=Math.round(w*.06);ctx.font='bold '+font+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle={emerald:'#75f2c0',clean:'#ffffff',bold:'#ffe26a'}[$('template').value];ctx.strokeStyle='#071019';ctx.lineWidth=Math.max(3,font*.12);ctx.lineJoin='round';const lines=[];let line='';for(const ch of caption){if(ch==='\n'||ctx.measureText(line+ch).width>w*.84){lines.push(line);line=ch==='\n'?'':ch;}else line+=ch;}if(line)lines.push(line);const base=h*.80-(lines.length-1)*font*.64;lines.forEach((s,i)=>{ctx.strokeText(s.trim(),w/2,base+i*font*1.28);ctx.fillText(s.trim(),w/2,base+i*font*1.28);});}
+function draw(ctx,w,h){const scale=Math.max(w/v.videoWidth,h/v.videoHeight),dw=v.videoWidth*scale,dh=v.videoHeight*scale;ctx.fillStyle='#050a12';ctx.fillRect(0,0,w,h);const focus=$('reframe').value==='smart'?anchor:{x:.5,y:.5};const offset=ai.cropOffset(focus,w,h,dw,dh);ctx.drawImage(v,offset.x,offset.y,dw,dh);drawOverlay(ctx,w,h,captionAt(v.currentTime));}
+function drawOverlay(ctx,w,h,text){if(graphicText){ctx.fillStyle='#071d29e8';ctx.fillRect(w*.07,h*.08,w*.86,h*.15);ctx.fillStyle='#75f2c0';ctx.font='bold '+Math.round(w*.043)+'px system-ui';ctx.textAlign='center';ctx.fillText(graphicText,w/2,h*.16,w*.79);}const caption=text.slice(0,240);if(!caption)return;const font=Math.round(w*.06);ctx.font='bold '+font+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle={emerald:'#75f2c0',clean:'#ffffff',bold:'#ffe26a'}[$('template').value];ctx.strokeStyle='#071019';ctx.lineWidth=Math.max(3,font*.12);ctx.lineJoin='round';const lines=[];let line='';for(const ch of caption){if(ch==='\n'||ctx.measureText(line+ch).width>w*.84){lines.push(line);line=ch==='\n'?'':ch;}else line+=ch;}if(line)lines.push(line);const base=h*.80-(lines.length-1)*font*.64;lines.forEach((s,i)=>{ctx.strokeText(s.trim(),w/2,base+i*font*1.28);ctx.fillText(s.trim(),w/2,base+i*font*1.28);});}
 async function seekableWebm(blob) {
   await import('./vendor/EBML.min.js');
   const {Decoder,Reader,tools}=window.EBML;
@@ -66,12 +72,65 @@ async function resumeAudio() {
     })]);
   } finally {clearTimeout(timer);}
 }
+async function renderMp4(r,w,h){
+  const controller=new AbortController();
+  let worker;
+  run={finish:()=>controller.abort()};
+  const signal=controller.signal;
+  const timeout=setTimeout(()=>controller.abort('timeout'),300000);
+  try {
+    const response=await fetch(v.currentSrc,{signal});
+    if(!response.ok)throw Error('Video sumber tidak dapat dibaca.');
+    const file=await response.blob();
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    const times=new Set([r.a,r.b]);
+    if(!$('caption').value.trim())for(const cue of segmentsAI){
+      if(cue.start>r.a&&cue.start<r.b)times.add(cue.start);
+      if(cue.end>r.a&&cue.end<r.b)times.add(cue.end);
+    }
+    const points=Array.from(times).sort((a,b)=>a-b);
+    const overlays=[];
+    for(let i=1;i<points.length;i++){
+      signal.throwIfAborted();
+      ctx.clearRect(0,0,w,h);
+      drawOverlay(ctx,w,h,captionAt((points[i]+points[i-1])/2));
+      const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+      if(!image)throw Error('Layer caption gagal dibuat.');
+      overlays.push({image,duration:points[i]-points[i-1]});
+    }
+    signal.throwIfAborted();
+    const bytes=await new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(Error('Dibatalkan.')),{once:true});
+      worker=new Worker(new URL('js/export-worker.js',location.href),{type:'module'});
+      worker.onerror=()=>reject(Error('Mesin MP4 gagal dimuat. Periksa koneksi atau pilih perekam browser.'));
+      worker.onmessage=({data})=>{
+        if(data.error)reject(Error(data.error));
+        else if(data.bytes)resolve(data.bytes);
+        else $('progress').value=data.progress;
+      };
+      status('Merender MP4 di perangkat…');
+      worker.postMessage({source:file,overlays,start:r.a,end:r.b,width:w,height:h,focus:$('reframe').value==='smart'?anchor:{x:.5,y:.5}});
+    });
+    resultURL=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
+    $('download').href=resultURL;$('download').download='AirCraft-clip.mp4';$('download').hidden=false;
+    status('Klip MP4 siap diunduh.');
+  } catch(e) {
+    status(signal.aborted?(signal.reason==='timeout'?'Ekspor melebihi batas waktu.':'Ekspor dibatalkan.'):e.message);
+  } finally {
+    clearTimeout(timeout);worker?.terminate();run=null;busy=false;refresh();
+  }
+}
 function cancel(){if(run)run.finish(false,'Ekspor dibatalkan.');}
 $('cancel').onclick=cancel;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)cancel();});
 $('export').onclick=async()=>{
  const r=range();if(!r.valid||busy||!supported)return;
  busy=true;previewEnd=null;clearResult();$('progress').value=0;refresh();v.pause();status('Menyiapkan ekspor…');
+  const short=Number($('quality').value)===720?720:480,long=short===720?1280:854;
+  const [w,h]={'9:16':[short,long],'16:9':[long,short],'1:1':[short,short]}[$('ratio').value];
+ if($('encoder').value==='mp4'){await renderMp4(r,w,h);return;}
  let stream,recorder,raf=0,timer,finished=false,success=false,message='',chunks=[];
  const oldRate=v.playbackRate,oldMuted=v.muted,oldVolume=v.volume,oldGain=gain?gain.gain.value:1;
  function cleanup(){cancelAnimationFrame(raf);clearTimeout(timer);v.pause();v.playbackRate=oldRate;v.muted=oldMuted;v.volume=oldVolume;if(gain)gain.gain.value=oldGain;if(stream)stream.getVideoTracks().forEach(t=>t.stop());run=null;busy=false;refresh();}
@@ -80,8 +139,6 @@ $('export').onclick=async()=>{
  try{
   await resumeAudio();if(finished)return;
   gain.gain.value=0;v.muted=false;v.volume=1;v.playbackRate=1;
-  const short=Number($('quality').value)===720?720:480,long=short===720?1280:854;
-  const [w,h]={'9:16':[short,long],'16:9':[long,short],'1:1':[short,short]}[$('ratio').value];
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d');
   await seek(r.a);if(finished)return;draw(ctx,w,h);
   stream=canvas.captureStream(24);for(const track of dest.stream.getAudioTracks())stream.addTrack(track);
@@ -103,7 +160,7 @@ $('export').onclick=async()=>{
     }catch(e){status('Gagal menyiapkan unduhan: '+e.message);}
     finally{cleanup();}
   };
-  recorder.start(250);await v.play();if(finished)return;
+  await v.play();if(finished)return;recorder.start(250);
   function frame(){if(finished)return;try{draw(ctx,w,h);$('progress').value=Math.min(1,(v.currentTime-r.a)/(r.b-r.a));if(v.currentTime>=r.b-.035||v.ended){finish(true,'Selesai');return;}raf=requestAnimationFrame(frame);}catch(e){finish(false,e.message);}}
   timer=setTimeout(()=>finish(false,'Ekspor melebihi batas waktu.'),(r.b-r.a+20)*1000);frame();status('Merekam klip… jangan pindah tab.');
  }catch(e){finish(false,e.message||'Ekspor tidak didukung.');}
@@ -181,7 +238,7 @@ $('autoCaption').onclick=()=>analysisTask(async()=>{try{
 $('downloadSrt').onclick=()=>{const r=range();if(!r.valid||busy||analysisBusy)return;const captions=ai.clipCaptions(segmentsAI,r.a,r.b);if(!captions.length)return;const url=URL.createObjectURL(new Blob([ai.srt(captions)],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='AirCraft.srt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 $('importSrt').onchange=async()=>{const file=$('importSrt').files[0],r=range(),source=v.currentSrc;if(!file||!r.valid||busy||analysisBusy)return;try{if(file.size>200000)throw Error('File SRT maksimal 200 KB.');const contents=await file.text();const current=range();if(v.currentSrc!==source||busy||analysisBusy||!current.valid||current.a!==r.a||current.b!==r.b)return;const rows=ai.parseSrt(contents,r.a,r.b);if(!rows.length)throw Error('Tidak ada subtitle valid dalam rentang klip.');setSegments(rows);$('caption').value='';$('transcript').value=rows.map(c=>c.text).join(' ').slice(0,4000);$('transcriptStatus').textContent=rows.length+' segmen SRT diimpor.';stylePreview();clearResult();refresh();}catch(e){aiStatus(e.message);}finally{$('importSrt').value='';}};
 $('clearCaptions').onclick=()=>{setSegments([]);$('transcriptStatus').textContent='Caption bertimestamp dihapus.';stylePreview();clearResult();refresh();};
-$('quality').onchange=clearResult;
+$('quality').onchange=$('encoder').onchange=clearResult;
 $('useTranscript').onclick=()=>{$('caption').value=$('transcript').value.trim().slice(0,100);stylePreview();clearResult();};
 $('reviewText').onclick=()=>{const text=$('transcript').value||$('caption').value;if(!text.trim()){$('textReview').textContent='Masukkan transkrip terlebih dahulu.';return;}const r=ai.review(text);$('textReview').textContent='Hook: '+r.hook+'\nKata kunci: '+r.keywords.join(', ')+'\n'+r.visuals.join('\n');};
 $('graphic').onclick=()=>{const r=ai.review($('transcript').value||$('caption').value);if(!r.keywords.length){aiStatus('Masukkan teks untuk membuat kartu B-roll.');return;}graphicText=r.keywords.slice(0,3).join(' · ').slice(0,70);$('graphicPreview').textContent=graphicText;$('graphicPreview').hidden=false;clearResult();refresh();aiStatus('Kartu visual preset siap untuk ekspor.');};

@@ -35,3 +35,6 @@
 
 #cueEditor { min-width:0; border:1px solid var(--line); border-radius:5px; padding:12px; margin:14px 0; }
 #cueEditor legend { padding:0 6px; color:var(--mint); }
+.browser-layout > .browser-intro { padding:18px 0 22px; }
+.browser-layout > .intelligence-panel { padding:clamp(16px,2vw,28px); }
+.browser-studio :is(input,select,button,textarea,a):focus-visible { scroll-margin-block:80px 18px; }

@@ -18,7 +18,7 @@ jobs:
       AIRCRAFT_PUBLIC_TEST_URL: https://aircraft-web.vercel.app/
       EXPECTED_COMMIT: ${{ inputs.expected_commit }}
       AIRCRAFT_TEST_ROUNDTRIP: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
-      AIRCRAFT_EXPORT_TEST_PATH: /tmp/aircraft-export.webm
+      AIRCRAFT_EXPORT_TEST_PATH: /tmp/aircraft-export.mp4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,6 +68,6 @@ jobs:
         with:
           name: production-media
           path: |
-            /tmp/aircraft-export.webm
+            /tmp/aircraft-export.mp4
             /tmp/export.json
             /tmp/aircraft-*.srt
