@@ -1,20 +1,7 @@
 name: Publish landing preview
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'browser-studio.html'
-      - 'css/**'
-      - 'js/**'
-      - 'scripts/**'
-      - 'tests/browser-studio.cjs'
-      - 'tests/whisper-live.cjs'
-      - 'tests/landing-motion.cjs'
-      - 'tests/browser-intelligence.cjs'
-      - 'package.json'
-      - '.github/workflows/pages-preview.yml'
+  # Publish the legacy Pages preview only when manually requested. Vercel serves production.
 permissions:
   contents: read
   pages: write

@@ -1,0 +1,4 @@
+FFmpeg.wasm single-threaded @ffmpeg/core 0.12.10 is distributed under GPL-2.0-or-later.
+Upstream source, build scripts, component versions and build instructions:
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10
+https://github.com/ffmpegwasm/ffmpeg.wasm-core

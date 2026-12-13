@@ -17,7 +17,7 @@ fs.writeFileSync(path.join(out,'index.html'),html);
 let studio=fs.readFileSync(path.join(root,'browser-studio.html'),'utf8');studio=studio.replace(/(src|href)="((?:js|css)\/[^"?]+\.(?:js|css))"/g,(_,attr,url)=>attr+'="'+url+'?v='+version+'"');fs.writeFileSync(path.join(out,'browser-studio.html'),studio);
 fs.cpSync(path.join(root,'css'),path.join(out,'css'),{recursive:true});
 fs.mkdirSync(path.join(out,'js'),{recursive:true});
-for(const name of ['landing-motion.js','hero-net.js','browser-studio.js','browser-intelligence.js','whisper-worker.js'])fs.copyFileSync(path.join(root,'js',name),path.join(out,'js',name));
+for(const name of ['landing-motion.js','hero-net.js','browser-studio.js','browser-intelligence.js','whisper-worker.js','media-worker.js'])fs.copyFileSync(path.join(root,'js',name),path.join(out,'js',name));
 fs.cpSync(path.join(root,'js/vendor'),path.join(out,'js/vendor'),{recursive:true});
 fs.writeFileSync(path.join(out,'.nojekyll'),'');
 fs.writeFileSync(path.join(out,'version.json'),JSON.stringify({commit,mode:'browser-beta'}));

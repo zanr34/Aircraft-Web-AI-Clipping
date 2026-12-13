@@ -224,6 +224,9 @@ def export(p,req,owner):
     primary,outline,back,fontsize,bold={'emerald':('&H00A5F277','&H00102316','&H80000000',.045,1),'clean':('&H00FFFFFF','&H00101010','&H80000000',.036,0),'bold':('&H0000DFFF','&H00000000','&H80000000',.057,1)}.get(style,('&H00FFFFFF','&H00000000','&H80000000',.04,1))
     br=media(req['broll'],owner,'image') if req.get('broll') else None
     if HOSTED and (shutil.disk_usage(DATA).free<512*1024**2 or len(list(DATA.iterdir()))>=30):raise ValueError('Penyimpanan sementara penuh.')
+    cx=float(req.get('crop_x',.5));cy=float(req.get('crop_y',.5))
+    if not all(math.isfinite(v) and 0<=v<=1 for v in (cx,cy)):raise ValueError('Posisi crop tidak valid.')
+    points=face_anchor(p,st,en)['keyframes'] if req.get('dynamic_crop') is True else []
     job,folder=new_folder(owner,'export')
     ass=folder/'captions.ass'
     margin=round(h*.13);fs=round(min(w,h)*fontsize)
@@ -246,9 +249,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             if a<b:cues.append((a,b,s['text']))
     ass.write_text(head+''.join(f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{ass_text(t)}\n' for a,b,t in cues),encoding='utf-8')
     args=['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(st),*INPUT_FLAGS,'-i',str(p)]
-    cx=float(req.get('crop_x',.5));cy=float(req.get('crop_y',.5))
-    if not all(math.isfinite(v) and 0<=v<=1 for v in (cx,cy)):raise ValueError('Posisi crop tidak valid.')
-    points=face_anchor(p,st,en)['keyframes'] if req.get('dynamic_crop') is True else []
     ex=crop_expression(points,'x',cx);ey=crop_expression(points,'y',cy)
     chain=f"[0:v]setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:x='max(0,min(iw-ow,iw*({ex})-ow/2))':y='max(0,min(ih-oh,ih*({ey})-oh/2))',setsar=1[v0]"
     if br:

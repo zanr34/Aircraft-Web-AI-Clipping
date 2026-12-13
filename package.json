@@ -10,10 +10,16 @@
   "dependencies": {
     "gsap": "3.13.0",
     "three": "0.134.0",
+    "ts-ebml": "3.0.2",
     "vanta": "0.5.24"
   },
   "devDependencies": {
-    "playwright": "1.51.1"
+    "playwright": "1.66.0",
+    "@ffmpeg/core": "0.12.10",
+    "@huggingface/jinja": "0.5.13",
+    "esbuild": "0.25.12",
+    "onnxruntime-common": "1.21.0",
+    "onnxruntime-web": "1.22.0-dev.20250409-89f8206ba4"
   },
   "engines": {
     "node": "22.x"

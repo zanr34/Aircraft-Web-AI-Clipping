@@ -1,0 +1,1 @@
+Orbit adalah contoh orisinal AirCraft sepanjang delapan detik. Cincin, planet, dan bintang dibuat secara prosedural. Suara sintetis Indonesia dibuat dengan eSpeak NG. Kedua berkas berisi animasi dan narasi yang sama, dalam H.264/AAC dan VP8/Opus.

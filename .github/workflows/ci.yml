@@ -17,11 +17,12 @@ jobs:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
       - run: python -m pip install -r requirements-ai.txt
+      - run: python -c "from faster_whisper import WhisperModel"
       - run: python -m py_compile server.py
       - run: node --check js/studio.js
       - run: node --check js/landing-motion.js
       - run: node --check js/hero-net.js
-      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock && npm run motion:install
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run motion:install
       - run: npx playwright install --with-deps chromium
       - name: Landing scroll animation browser test
         run: |

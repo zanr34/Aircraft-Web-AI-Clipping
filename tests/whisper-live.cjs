@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=process.env.AIRCRAFT_WHISPER_TEST_URL||'https://zanr34.github.io/Aircraft-Web-AI-Clipping/browser-studio.html';
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.AIRCRAFT_BROWSER_EXECUTABLE});
  try{
   const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:800},reducedMotion:'reduce'});
   page.on('pageerror',e=>console.log('Browser error:',e.message));

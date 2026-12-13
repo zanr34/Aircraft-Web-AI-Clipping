@@ -1,0 +1,73 @@
+name: Vercel production acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Full commit SHA expected on production
+        required: true
+        type: string
+  push:
+    branches: [qa/vercel-production-acceptance]
+permissions:
+  contents: read
+jobs:
+  production:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AIRCRAFT_PUBLIC_TEST_URL: https://aircraft-web.vercel.app/
+      EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+      AIRCRAFT_TEST_ROUNDTRIP: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+      AIRCRAFT_EXPORT_TEST_PATH: /tmp/aircraft-export.mp4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg espeak-ng
+      - name: Verify production release and security headers
+        run: |
+          curl --fail --silent --show-error --retry 3 -D /tmp/headers "$AIRCRAFT_PUBLIC_TEST_URL" -o /tmp/landing.html
+          grep -qi '^x-content-type-options: nosniff' /tmp/headers
+          grep -qi '^referrer-policy: no-referrer' /tmp/headers
+          grep -qi '^x-frame-options: DENY' /tmp/headers
+          curl --fail --silent --show-error "${AIRCRAFT_PUBLIC_TEST_URL}version.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const v=JSON.parse(s);if(!/^[0-9a-f]{40}$/.test(v.commit)||v.mode!=="browser-beta")throw Error("Invalid release version");if(process.env.EXPECTED_COMMIT && v.commit!==process.env.EXPECTED_COMMIT)throw Error("Unexpected production commit "+v.commit);console.log(v)})'
+      - name: Run live browser studio acceptance
+        run: node tests/browser-studio.cjs
+      - name: Verify exported video is playable
+        run: |
+          ffprobe -v error -show_format -show_streams -of json "$AIRCRAFT_EXPORT_TEST_PATH" > /tmp/export.json
+          python3 -c "import json; streams=json.load(open('/tmp/export.json'))['streams']; assert any(s.get('width')==720 and s.get('height')==1280 for s in streams); assert any(s['codec_type']=='audio' for s in streams)"
+          ffmpeg -xerror -v error -i "$AIRCRAFT_EXPORT_TEST_PATH" -f null -
+          ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of json "$AIRCRAFT_EXPORT_TEST_PATH" | python3 -c "import sys,json; pts=[float(p['pts_time']) for p in json.load(sys.stdin)['packets']]; duration=max(pts)-min(pts); assert 1.5 <= duration <= 2.5, duration; print('Decoded 720 x 1280 with audio, video span', duration)"
+      - name: Desktop and mobile landing navigation
+        run: |
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{const b=await chromium.launch();try{for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844},{width:320,height:640}]){const p=await b.newPage({viewport,reducedMotion:'reduce'});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(process.env.AIRCRAFT_PUBLIC_TEST_URL,{waitUntil:'load',timeout:60000});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'landing overflow');await p.getByRole('link',{name:'Buka Studio',exact:true}).click();await p.locator('#file').waitFor();assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'studio overflow');assert.equal(errors.length,0,errors.join('\n'));console.log('Passed',viewport,await p.evaluate(()=>({loadMs:Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd),resources:performance.getEntriesByType('resource').length,modelRequests:performance.getEntriesByType('resource').filter(r=>r.name.includes('huggingface.co')).length})));await p.close()}}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+          JS
+
+      - name: Verify bilingual Whisper and timestamped SRT on the released commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          AIRCRAFT_WHISPER_TEST_URL: https://aircraft-web.vercel.app/browser-studio.html
+        run: |
+          for lang in indonesian english; do
+            if [ "$lang" = indonesian ]; then voice=id; words='Halo, ini adalah video uji coba suara.'; else voice=en-us; words='Hello. This is a video caption test.'; fi
+            espeak-ng -v "$voice" -s 135 -w /tmp/speech.wav "$words"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=320x180:rate=24 -i /tmp/speech.wav -shortest -c:v libvpx -c:a libopus /tmp/aircraft-speech.webm
+            AIRCRAFT_SPEECH_LANGUAGE="$lang" AIRCRAFT_SRT_TEST_PATH="/tmp/aircraft-$lang.srt" node tests/whisper-live.cjs
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-media
+          path: |
+            /tmp/aircraft-export.mp4
+            /tmp/export.json
+            /tmp/aircraft-*.srt

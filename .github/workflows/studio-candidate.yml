@@ -1,0 +1,61 @@
+name: Browser Studio release candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/vercel-production-acceptance]
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {browser: chromium, runner: ubuntu-24.04}
+          - {browser: firefox, runner: ubuntu-24.04}
+          - {browser: webkit, runner: ubuntu-24.04}
+          - {browser: webkit, runner: macos-15}
+    env:
+      AIRCRAFT_TEST_BROWSER: ${{ matrix.browser }}
+      AIRCRAFT_TEST_ROUNDTRIP: '1'
+      AIRCRAFT_EXPORT_TEST_PATH: /tmp/aircraft-export.video
+      AIRCRAFT_WHISPER_TEST_URL: http://127.0.0.1:8766/browser-studio.html
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: runner.os == 'macOS'
+        run: command -v ffmpeg || brew install ffmpeg
+      - run: npm run build:hosting
+      - run: npx playwright install --with-deps "$AIRCRAFT_TEST_BROWSER"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pulseaudio ffmpeg espeak-ng
+      - name: Test candidate editor and decode downloaded streams
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then pulseaudio --start --exit-idle-time=-1; fi
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory preview-dist > /tmp/aircraft-static.log 2>&1 &
+          curl --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:8766/version.json
+          node tests/browser-studio.cjs
+          ffmpeg -v error -xerror -i "$AIRCRAFT_EXPORT_TEST_PATH" -f null -
+          ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of json "$AIRCRAFT_EXPORT_TEST_PATH" > /tmp/aircraft-export.json
+          python3 -c "import json; d=json.load(open('/tmp/aircraft-export.json')); assert any(s.get('width')==720 and s.get('height')==1280 for s in d['streams']); assert any(s['codec_type']=='audio' for s in d['streams']); assert 1.5 <= float(d['format']['duration']) <= 2.5; print(d)"
+      - name: Transcribe original speech in Indonesian and English
+        if: matrix.browser == 'chromium'
+        run: |
+          for lang in indonesian english; do
+            if [ "$lang" = indonesian ]; then voice=id; words='Halo, ini adalah video uji coba suara.'; else voice=en-us; words='Hello. This is a video caption test.'; fi
+            espeak-ng -v "$voice" -s 135 -w /tmp/speech.wav "$words"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=320x180:rate=24 -i /tmp/speech.wav -shortest -c:v libvpx -c:a libopus /tmp/aircraft-speech.webm
+            AIRCRAFT_SPEECH_LANGUAGE="$lang" AIRCRAFT_SRT_TEST_PATH="/tmp/aircraft-$lang.srt" node tests/whisper-live.cjs
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-${{ matrix.browser }}-${{ matrix.runner }}
+          path: |
+            /tmp/aircraft-export.video
+            /tmp/aircraft-export.json
+            /tmp/aircraft-*.srt
