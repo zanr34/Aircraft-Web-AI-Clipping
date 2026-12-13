@@ -273,11 +273,51 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         shutil.rmtree(folder,ignore_errors=True)
         raise
     return {'download':'/api/download/'+job,'duration':dur,'width':w,'height':h}
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """Limit simultaneous connection handlers in the single-instance pilot."""
+    def __init__(self,*args,max_connections=None,**kwargs):
+        limit=max_connections if max_connections is not None else (16 if HOSTED else 32)
+        self.connection_slots=threading.BoundedSemaphore(limit)
+        super().__init__(*args,**kwargs)
+    def process_request(self,request,client_address):
+        if not self.connection_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request,client_address)
+        except BaseException:
+            self.connection_slots.release()
+            raise
+    def process_request_thread(self,request,client_address):
+        try:
+            super().process_request_thread(request,client_address)
+        finally:
+            self.connection_slots.release()
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
     def setup(self):
         super().setup()
-        self.connection.settimeout(60)
+        self.connection.settimeout(30 if HOSTED else 60)
+    def body_chunks(self,n):
+        """Read bounded chunks with both an idle timeout and a total body deadline."""
+        idle=30 if HOSTED else 60
+        deadline=time.monotonic()+(120 if HOSTED else 300)
+        left=n
+        try:
+            while left:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise TimeoutError('Request body deadline exceeded.')
+                self.connection.settimeout(min(idle,remaining))
+                chunk=self.rfile.read1(min(left,1024*1024))
+                if not chunk:raise ValueError('Upload atau data permintaan tidak lengkap.')
+                if time.monotonic()>deadline:raise TimeoutError('Request body deadline exceeded.')
+                left-=len(chunk)
+                yield chunk
+        finally:
+            self.connection.settimeout(idle)
+    def read_body(self,n):
+        return b''.join(self.body_chunks(n))
     def session(self,create=False):
         if not HOSTED:return 'local'
         principal=getattr(self,'principal','')
@@ -398,7 +438,7 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=2*1024*1024 or self.headers.get_content_type()!='application/json':raise ValueError('Permintaan render tidak valid.')
-                req=json.loads(self.rfile.read(n))
+                req=json.loads(self.read_body(n))
                 if not isinstance(req,dict):raise ValueError('Permintaan render tidak valid.')
                 # Validate cheap input and ownership now; full probe runs under worker semaphore.
                 media(req.get('id'),owner)
@@ -407,7 +447,7 @@ class Handler(SimpleHTTPRequestHandler):
                 jid=jobs.enqueue(DATA,owner,req)
                 jobs.start(DATA,PROCESS,queued_export)
                 return self.send_json(202,{'id':jid,'state':'queued'})
-            except (ValueError,TypeError,KeyError):return self.send_json(400,{'error':'Permintaan render tidak valid atau antrean penuh.'})
+            except (ValueError,TypeError,KeyError,TimeoutError):return self.send_json(400,{'error':'Permintaan render tidak valid atau antrean penuh.'})
         if not PROCESS.acquire(blocking=False):
             self.close_connection=True
             return self.send_json(429,{'error':'Server sedang memproses pekerjaan lain.'})
@@ -425,11 +465,8 @@ class Handler(SimpleHTTPRequestHandler):
                 id,folder=new_folder(owner,kind);p=folder/'source'
                 try:
                     with p.open('wb') as f:
-                        left=n
-                        while left:
-                            chunk=self.rfile.read(min(left,1024*1024))
-                            if not chunk:raise ValueError('Upload tidak lengkap.')
-                            f.write(chunk);left-=len(chunk)
+                        for chunk in self.body_chunks(n):
+                            f.write(chunk)
                     info=probe(p)
                     fmt=set(info['format']['format_name'].split(','))
                     if not fmt.intersection(IMAGE_FORMATS if kind=='image' else VIDEO_FORMATS):
@@ -449,7 +486,7 @@ class Handler(SimpleHTTPRequestHandler):
             if n>10*1024*1024:raise ValueError('Data terlalu besar.')
             if path not in ('/api/analyze','/api/transcribe','/api/export','/api/clear-session','/api/reframe','/api/trim-silence','/api/admin/testers/create','/api/admin/testers/revoke','/api/integrations/youtube','/api/integrations/text','/api/integrations/image','/api/local/review','/api/local/scenes','/api/local/graphic','/api/local/llm-review'):return self.send_json(404,{'error':'Endpoint tidak ditemukan'})
             if self.headers.get_content_type()!='application/json':raise ValueError('Content-Type harus application/json.')
-            req=json.loads(self.rfile.read(n))
+            req=json.loads(self.read_body(n))
             if not isinstance(req,dict):raise ValueError('Data permintaan tidak valid.')
             if path=='/api/local/llm-review':
                 if self.role!='developer':return self.send_json(403,{'error':'LLM beta hanya untuk developer.'})
@@ -533,4 +570,5 @@ if __name__=='__main__':
     host='0.0.0.0' if HOSTED or CONTAINER_LOCAL else '127.0.0.1'
     port=int(os.getenv('PORT','10000')) if HOSTED else 8765
     print(f'AirCraft Studio: {host}:{port}',flush=True)
-    ThreadingHTTPServer((host,port),Handler).serve_forever()
+    with BoundedHTTPServer((host,port),Handler) as http:
+        http.serve_forever()
