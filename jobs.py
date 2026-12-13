@@ -7,6 +7,7 @@ import uuid
 from contextlib import contextmanager
 
 TTL=7200
+MAX_PAYLOAD_BYTES=1024*1024
 LOCK=threading.Lock()
 WORKERS=set()
 
@@ -21,6 +22,9 @@ def db(root):
         c.close()
 
 def enqueue(root,owner,payload):
+    payload_json=json.dumps(payload,ensure_ascii=False,allow_nan=False)
+    if len(payload_json.encode('utf-8'))>MAX_PAYLOAD_BYTES:
+        raise ValueError('Metadata render terlalu besar (maksimum 1 MiB).')
     now=time.time()
     job=uuid.uuid4().hex
     with db(root) as c:
@@ -30,7 +34,7 @@ def enqueue(root,owner,payload):
             raise ValueError('Antrean render penuh.')
         if c.execute("SELECT COUNT(*) FROM jobs WHERE owner=? AND state IN ('queued','running')",(owner,)).fetchone()[0]>=3:
             raise ValueError('Maksimum tiga pekerjaan aktif per sesi.')
-        c.execute('INSERT INTO jobs VALUES (?,?,?,?,?,?,?)',(job,owner,'queued',json.dumps(payload),None,now,now))
+        c.execute('INSERT INTO jobs VALUES (?,?,?,?,?,?,?)',(job,owner,'queued',payload_json,None,now,now))
     return job
 
 def get(root,owner,job):
