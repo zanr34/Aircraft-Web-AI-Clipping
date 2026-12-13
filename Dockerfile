@@ -17,4 +17,6 @@ COPY --chown=aircraft:aircraft js ./js
 COPY --from=motion-assets --chown=aircraft:aircraft /build/js/vendor ./js/vendor
 USER aircraft
 EXPOSE 10000
+# Liveness only; inference readiness is reported separately by /api/health.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD python -c "import os,urllib.request; port=os.getenv('PORT','10000') if os.getenv('AIRCRAFT_HOSTED')=='1' else '8765'; urllib.request.urlopen('http://127.0.0.1:'+port+'/healthz',timeout=3).read()"
 CMD ["python","server.py"]
